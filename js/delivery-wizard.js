@@ -452,7 +452,9 @@ async function fetchPlaceSuggestions(text, category) {
     return (res?.suggestions || []).slice(0, 5).map((s) => {
         const p = s.placePrediction;
         const main = p?.mainText?.toString?.() || p?.text?.toString?.() || '';
-        const secondary = p?.secondaryText?.toString?.() || '';
+        const secondary = p?.secondaryText?.toString?.()
+            || p?.structured_formatting?.secondary_text
+            || '';
         return main ? { main, secondary, prediction: p } : null;
     }).filter(Boolean);
 }
@@ -516,7 +518,10 @@ async function choosePlaceSuggestion(idx) {
         const place = it.prediction?.toPlace?.();
         if (place) {
             await place.fetchFields({ fields: ['location', 'formattedAddress'] });
-            const lat = place.location?.lat?.(); const lng = place.location?.lng?.();
+            // Google da lat()/lng() como funciones; el mapa OpenStreetMap (osm-google-shim) da números.
+            const L = place.location;
+            const lat = Number(typeof L?.lat === 'function' ? L.lat() : L?.lat);
+            const lng = Number(typeof L?.lng === 'function' ? L.lng() : L?.lng);
             if (Number.isFinite(lat) && Number.isFinite(lng)) {
                 const formatted = place.formattedAddress || it.secondary || '';
                 geo = {
