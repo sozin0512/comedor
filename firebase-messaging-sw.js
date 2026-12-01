@@ -1,4 +1,4 @@
-const HR_SW_VERSION = '2026.10.26.135';
+const HR_SW_VERSION = '2026.10.26.136';
 /* HonduRaite — Service Worker de Web Push.
  *
  * No inicializar firebase.messaging() aquí: el SDK registra su propio
