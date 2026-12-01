@@ -18,6 +18,7 @@ const { defineString } = require('firebase-functions/params');
 const { getFirestore, FieldValue } = require('firebase-admin/firestore');
 
 const APP_ID = 'comayagua-vip-pro-v4';
+const { osrmKm } = require('./osrm-fare');
 const HN_CITIES = require('./hn-city-centers');
 const ZONE_DEPARTMENT = require('./zone-departments');
 
@@ -1721,13 +1722,19 @@ function tripDistanceKm(origin, dest, clientChoosesRoute, stops = []) {
     return Math.round(km * 1.3 * 10) / 10;
 }
 
-function quoteTrip(session = {}) {
+async function quoteTrip(session = {}) {
     const serviceType = normalizeServiceType(session.serviceType);
     const stops = normalizeStops(session);
-    const directKm = tripDistanceKm(session.origin, session.dest, session.clientChoosesRoute, []);
+    let directKm = tripDistanceKm(session.origin, session.dest, session.clientChoosesRoute, []);
     const chainKm = tripDistanceKm(session.origin, session.dest, session.clientChoosesRoute, stops);
+    const o = stopLatLng(session.origin);
+    const d = stopLatLng(session.dest);
+    if (o && d && session.clientChoosesRoute !== true) {
+        const street = await osrmKm(o, d);
+        if (street.km > 0) directKm = street.km;
+    }
     const surcharge = extraStopsSurchargeWa(session.origin, session.dest, stops, perKmOfService(serviceType));
-    const km = chainKm > 0 ? chainKm : directKm;
+    const km = (stops.length && chainKm > 0) ? chainKm : directKm;
     const priceNum = directKm > 0
         ? Math.round((estimateFare(directKm, serviceType, 0) + surcharge.extra) * 100) / 100
         : (km > 0 ? estimateFare(km, serviceType, 0) : 0);
@@ -1774,7 +1781,7 @@ async function createWhatsAppTrip({ phone, name, origin, dest, scheduledFor, cli
         ? normalizeStops({ stops })
         : [];
     const hasRoute = !chooseRoute && origin?.lat != null && dest?.lat != null;
-    const quote = quoteTrip({ origin, dest, clientChoosesRoute: chooseRoute, serviceType: svc, stops: additionalStops });
+    const quote = await quoteTrip({ origin, dest, clientChoosesRoute: chooseRoute, serviceType: svc, stops: additionalStops });
     const km = quote.km;
     const priceNum = quote.priceNum;
     const zone = resolveTripZone(origin, dest);
@@ -1929,7 +1936,7 @@ async function finishTripAndSendLink(to, session, contactName) {
     const cityLine = zone?.name
         ? `Ciudad: ${zone.name}${zone.department ? ` (${zone.department})` : ''}`
         : '';
-    const quote = quoteTrip(session);
+    const quote = await quoteTrip(session);
     const priceLine = created.priceNum > 0
         ? `Tarifa estimada: *L. ${created.priceNum.toFixed(2)}*${created.km > 0 ? ` (~${created.km} km)` : ''}`
         : quote.priceLine;
@@ -1989,7 +1996,7 @@ async function askConfirm(from, session) {
         ? 'Si confirmas te mando el link. Los conductores se enteran cuando marques el pin y confirmes ahí.'
         : 'Si confirmas, recién ahí avisamos a los conductores de esa ciudad.';
     const svcLine = `Servicio: ${serviceLabel(session.serviceType || 'auto')}`;
-    const quote = quoteTrip(session);
+    const quote = await quoteTrip(session);
     const body = `¿Confirmas el viaje?\n\n${svcLine}\n${routeLine}\n${whenLine}${cityLine ? `\n${cityLine}` : ''}\n${quote.priceLine}\n\n${warn}\n\nSi te equivocaste: *cambiar recogida*, *cambiar destino* o *invertir* (si los pines quedaron al revés). Escribe *cancelar* para salir.`;
     const btns = await sendCloudButtons(from, body, [
         { id: 'confirm_yes', title: 'Confirmar viaje' },
@@ -2417,7 +2424,7 @@ async function routeAssistantMessage(from, text, buttonId, contactName, location
             if (/\b(cuanto|precio|tarifa|cobra|sale|cuesta)\b/.test(t)) {
                 return askConfirm(from, session);
             }
-            const quote = quoteTrip(session);
+            const quote = await quoteTrip(session);
             return sendCloudText(from, `${faq}\n\n${quote.priceLine}\n\nSigamos: ¿confirmas el viaje?`);
         }
         return sendCloudText(from, faq);
