@@ -16,7 +16,7 @@
       "**/.*",
       "**/node_modules/**",
       "functions/**",
-      "server/**",
+      "worker/**",
       "android/**",
       "whatsapp-bot/**",
       "www/**",

@@ -1,0 +1,12 @@
+name = "honduraite-storage"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+# Valores no secretos. Las llaves van con `wrangler secret put` (ver README).
+[vars]
+APP_ID = "comayagua-vip-pro-v4"
+FIREBASE_PROJECT_ID = "comedor-86278"
+R2_BUCKET = "honduraite-fotos"
+R2_PUBLIC_BUCKET = "honduraite-public"
+R2_PUBLIC_URL = "https://pub-30e1c6e2fd8545b79eab841f0a255ff1.r2.dev"

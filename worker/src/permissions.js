@@ -261,7 +261,7 @@ function storedValue(decision, publicBase) {
     return `r2://${decision.key}`;
 }
 
-module.exports = {
+export {
     MB,
     DEFAULT_APP_ID,
     ADMIN_WRITE_CAP_MB,

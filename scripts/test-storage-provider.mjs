@@ -25,6 +25,8 @@ const key = 'artifacts/comayagua-vip-pro-v4/users/u/verification/selfie.jpg';
 const r2ref = `r2://${key}`;
 
 assert.equal(APP_CONFIG.storageProvider, 'firebase', 'el flag de la app tiene que nacer en firebase');
+assert.equal(APP_CONFIG.storageServiceUrl, 'https://honduraite-storage.<subdomain>.workers.dev');
+assert.equal(APP_CONFIG.r2PublicUrl, 'https://pub-30e1c6e2fd8545b79eab841f0a255ff1.r2.dev');
 assert.equal(getStorageProvider(APP_CONFIG), 'firebase');
 assert.equal(getStorageProvider({}), 'firebase');
 assert.equal(getStorageProvider(undefined), 'firebase');

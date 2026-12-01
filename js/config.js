@@ -23,15 +23,15 @@ export const APP_CONFIG = {
     /**
      * Dónde se guardan los archivos NUEVOS (verificación, documentos del vehículo,
      * depósitos, logos, productos y el resto de rutas de storage.rules).
-     * 'firebase' es el predeterminado: la app se comporta igual que hoy.
-     * 'r2' pide URLs firmadas al servicio de server/ y sube a Cloudflare R2.
-     * Una URL ya guardada de Firebase se sigue leyendo desde Firebase.
+     * 'firebase' hasta que el Worker esté desplegado y probado: la app se comporta igual que hoy.
+     * Para encender R2, cambia solo storageProvider a 'r2' (y sustituye <subdomain> si el deploy
+     * imprimió otro host). Una URL ya guardada de Firebase se sigue leyendo desde Firebase.
      */
     storageProvider: 'firebase',
-    /** URL HTTPS del servicio, sin barra final. Solo se usa si storageProvider es 'r2'. */
-    storageServiceUrl: '',
-    /** Base pública de logos y productos (sin barra final). Ayuda a reconocer esas URLs al leerlas. */
-    r2PublicUrl: '',
+    /** URL del Worker. `npx wrangler deploy` imprime el <subdomain> de la cuenta. No se usa mientras storageProvider sea 'firebase'. */
+    storageServiceUrl: 'https://honduraite-storage.<subdomain>.workers.dev',
+    /** Base pública de logos y productos (bucket honduraite-public), sin barra final. */
+    r2PublicUrl: 'https://pub-30e1c6e2fd8545b79eab841f0a255ff1.r2.dev',
     googleMaps: {
         // Misma clave para Maps JS API (debe tener Places, Routes y Maps habilitados)
         apiKey: "AIzaSyBCpZ209ORRrbbEDTx0wNUMei0kHXyCZYQ",

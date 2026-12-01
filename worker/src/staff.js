@@ -115,7 +115,7 @@ function actorFrom(decoded, access) {
     };
 }
 
-module.exports = {
+export {
     ADMIN_EMAIL,
     STORAGE_RULES_ADMIN_UID,
     KNOWN_STAFF_EMAILS,
