@@ -28,11 +28,32 @@ export function osrmBase(config) {
     return String(raw || PUBLIC_OSRM).replace(/\/$/, '');
 }
 
-/** Misma forma que tarifa-osrm, con geometría para dibujar la calle. */
-export function osrmRouteUrl(from, to, config) {
+/**
+ * v139 · Segundo servidor OSRM público (FOSSGIS, perfil de carro). El demo de project-osrm
+ * limita pedidos y a veces no responde; antes, al fallar, la tarifa caía SIN AVISO a línea
+ * recta × 1.25 en vez de kilómetros por calle.
+ */
+export const FALLBACK_OSRM = ['https://routing.openstreetmap.de/routed-car'];
+
+/** Servidores a probar, en orden: el propio (APP_CONFIG.osrmUrl), el demo y el de respaldo. */
+export function osrmBases(config) {
+    const out = [];
+    [config?.osrmUrl, PUBLIC_OSRM, ...FALLBACK_OSRM].forEach((raw) => {
+        const b = String(raw || '').trim().replace(/\/$/, '');
+        if (b && !out.includes(b)) out.push(b);
+    });
+    return out;
+}
+
+export function osrmRouteUrlFor(base, from, to) {
     const a = coord(from);
     const b = coord(to);
-    return `${osrmBase(config)}/route/v1/driving/${a.lng},${a.lat};${b.lng},${b.lat}?overview=full&geometries=geojson`;
+    return `${String(base).replace(/\/$/, '')}/route/v1/driving/${a.lng},${a.lat};${b.lng},${b.lat}?overview=full&geometries=geojson`;
+}
+
+/** Misma forma que tarifa-osrm, con geometría para dibujar la calle. */
+export function osrmRouteUrl(from, to, config) {
+    return osrmRouteUrlFor(osrmBase(config), from, to);
 }
 
 export function parseOsrmRoute(json) {
@@ -288,8 +309,48 @@ export async function reverseGeocode(lat, lng, opts = {}) {
     return remember(key, place, now);
 }
 
+async function readJsonWithTimeout(url, fetchImpl, ms) {
+    const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+    let timer = null;
+    try {
+        return await Promise.race([
+            fetchImpl(url, { headers: { Accept: 'application/json' }, ...(ctrl ? { signal: ctrl.signal } : {}) })
+                .then((res) => {
+                    if (!res.ok) throw Object.assign(new Error(`geo ${res.status}`), { status: res.status });
+                    return res.json();
+                }),
+            new Promise((_, rej) => { timer = setTimeout(() => { try { ctrl?.abort(); } catch (_) {} rej(new Error('geo timeout')); }, ms); }),
+        ]);
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
+/**
+ * Ruta por calle. Prueba cada servidor OSRM (6 s cada uno); si el primero falló rápido
+ * (p. ej. 429 por límite de pedidos), lo reintenta una vez al final.
+ * Devuelve null solo si ninguno respondió con una ruta.
+ */
 export async function drivingRoute(from, to, opts = {}) {
     const fetchImpl = opts.fetchImpl || fetch;
-    const json = await readJson(osrmRouteUrl(from, to, opts.config), fetchImpl);
-    return parseOsrmRoute(json);
+    const timeoutMs = Number(opts.timeoutMs) > 0 ? Number(opts.timeoutMs) : 6000;
+    const bases = osrmBases(opts.config);
+    let firstFailedFast = false;
+    for (let i = 0; i < bases.length; i++) {
+        const t0 = Date.now();
+        try {
+            const route = parseOsrmRoute(await readJsonWithTimeout(osrmRouteUrlFor(bases[i], from, to), fetchImpl, timeoutMs));
+            if (route) return { ...route, osrmServer: bases[i] };
+        } catch (_) {
+            if (i === 0 && Date.now() - t0 < 2500) firstFailedFast = true;
+        }
+    }
+    if (firstFailedFast) {
+        await new Promise((r) => setTimeout(r, 700));
+        try {
+            const route = parseOsrmRoute(await readJsonWithTimeout(osrmRouteUrlFor(bases[0], from, to), fetchImpl, timeoutMs));
+            if (route) return { ...route, osrmServer: bases[0] };
+        } catch (_) {}
+    }
+    return null;
 }

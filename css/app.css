@@ -28785,3 +28785,7 @@ body.capacitor-ios .menu-options-add {
 .menu-opt-editor-row, .menu-opt-editor-option { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .menu-opt-editor-row label, .menu-opt-editor-option label { font-size: 0.75rem; font-weight: 700; color: #334155; }
 .menu-opt-editor-library { display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* v138 — Mapa OpenStreetMap: en el modo búsqueda del celular el panel sube a z-index 40000 y la
+   lista de direcciones (z-index 6000, pegada al body) quedaba DETRÁS: no se veía ningún resultado. */
+body.trip-autocomplete-open > div[role="listbox"] { z-index: 40020 !important; }

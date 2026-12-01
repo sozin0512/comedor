@@ -7788,7 +7788,9 @@ window.recoverGoogleMapAfterResume = function recoverGoogleMapAfterResume(reason
             }
 
             // Fallback: Directions Service clásico (calles + tráfico si el billing lo permite)
-            try {
+            // v139 · Con el mapa OSM, el «Directions» del sustituto es el MISMO OSRM que ya se probó
+            // (con todos sus servidores): repetirlo solo duplicaba la espera antes del respaldo.
+            if (!window.hrOsmActive) try {
                 const dirResult = await window.computeDrivingRouteViaDirectionsService?.(o, d, {
                     navDriving,
                     traffic: mode !== 'estimate'
