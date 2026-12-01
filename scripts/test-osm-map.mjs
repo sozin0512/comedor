@@ -48,6 +48,52 @@ assert.match(photon, /photon\.komoot\.io\/api\//);
 assert.match(photon, /bbox=-89\.36/);
 assert.match(photon, /lat=14\.45/);
 assert.match(photon, /q=parque/);
+assert.match(photon, /lang=default/);
+assert.doesNotMatch(photon, /lang=es/);
+const biased = geo.photonSearchUrl('city mall');
+assert.match(biased, /lat=14\.0818/);
+assert.match(biased, /lon=-87\.2068/);
+assert.deepEqual(geo.chooseSearchBias({}), { lat: 14.0818, lng: -87.2068 });
+assert.deepEqual(
+    geo.chooseSearchBias({ mapCenter: { lat: 14.4513, lng: -87.6374 } }),
+    { lat: 14.0818, lng: -87.2068 }
+);
+assert.deepEqual(
+    geo.chooseSearchBias({ gps: { lat: 15.5, lng: -88.03 } }),
+    { lat: 15.5, lng: -88.03 }
+);
+assert.equal(geo.featuresToPlaces({
+    features: [{
+        geometry: { coordinates: [-89.12, 13.69] },
+        properties: { name: 'Fuerza Area de El Salvador', country: 'El Salvador' },
+    }],
+}).length, 0);
+
+geo.clearGeoCache();
+let photonCalls = 0;
+let nominatimCalls = 0;
+const fallbackFetch = async (url) => {
+    const u = String(url);
+    if (u.includes('photon')) {
+        photonCalls += 1;
+        return { ok: false, status: 400, json: async () => ({}) };
+    }
+    nominatimCalls += 1;
+    return {
+        ok: true,
+        json: async () => [{
+            lat: '14.05455',
+            lon: '-87.20921',
+            display_name: 'Fuerza Aérea Hondureña, Tegucigalpa, Honduras',
+            address: { country_code: 'hn', country: 'Honduras' },
+        }],
+    };
+};
+const fallen = await geo.searchPlaces('fuerza aerea', { fetchImpl: fallbackFetch, now: 50_000 });
+assert.equal(photonCalls, 1);
+assert.equal(nominatimCalls, 1);
+assert.match(fallen[0].label, /Fuerza Aérea/);
+assert.equal(Number(fallen[0].lat.toFixed(3)), 14.055);
 
 const places = geo.featuresToPlaces({
     features: [{
