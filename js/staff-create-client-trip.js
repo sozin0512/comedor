@@ -32,7 +32,7 @@ import {
 
 import { formatLempiras } from './money-format.js';
 /** Host público siempre (WhatsApp no linkifica capacitor:// ni localhost). */
-const STAFF_TRIP_PUBLIC_BASE = 'https://comedor-86278.web.app';
+const STAFF_TRIP_PUBLIC_BASE = 'https://honduraite.com';
 
 /**
  * Honduras = UTC-6 fijo (sin DST). Evita que la hora se desfase por la zona del teléfono

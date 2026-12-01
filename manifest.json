@@ -16,10 +16,6 @@
     {
       "platform": "webapp",
       "url": "https://honduraite.com/manifest.json"
-    },
-    {
-      "platform": "webapp",
-      "url": "https://comedor-86278.web.app/manifest.json"
     }
   ],
   "icons": [

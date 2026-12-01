@@ -1,7 +1,8 @@
 /**
- * Orígenes del navegador y de la app. La app Android carga
- * https://comedor-86278.web.app (capacitor.config.json). capacitor://localhost
- * y https://localhost están en cors.json.
+ * Orígenes del navegador y de la app. La APK nueva carga https://honduraite.com.
+ * Las APK ya instaladas siguen en https://comedor-86278.web.app hasta que se
+ * actualicen, así que ese origen se queda. capacitor://localhost y
+ * https://localhost están en cors.json.
  */
 export const DEFAULT_ORIGINS = Object.freeze([
     'https://honduraite.com',

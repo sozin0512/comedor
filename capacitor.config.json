@@ -4,9 +4,14 @@
   "webDir": "www",
   "server": {
     "androidScheme": "https",
-    "url": "https://comedor-86278.web.app",
+    "url": "https://honduraite.com",
     "cleartext": false,
     "allowNavigation": [
+      "honduraite.com",
+      "www.honduraite.com",
+      "honduraite-storage.honduraite.workers.dev",
+      "pub-30e1c6e2fd8545b79eab841f0a255ff1.r2.dev",
+      "*.r2.cloudflarestorage.com",
       "comedor-86278.web.app",
       "comedor-86278.firebaseapp.com",
       "*.web.app",
