@@ -164,6 +164,45 @@ window.buildOrderedRoutePoints = (origin, destination, stops = []) => {
     return chain;
 };
 
+/**
+ * v139 · El servidor de rutas por calle no respondió y la tarifa usa la distancia aproximada.
+ * Avisa (como mucho una vez por minuto) y vuelve a intentar la ruta por calle a los 12 s,
+ * una sola vez por origen/destino: las rutas aproximadas no se guardan, así que el reintento
+ * vuelve a preguntar al servidor.
+ */
+window.hrNoteApproxRoute = () => {
+    const now = Date.now();
+    if (now - (window._hrApproxToastAt || 0) > 60000) {
+        window._hrApproxToastAt = now;
+        window.showToast?.('No pudimos calcular la ruta por las calles. La distancia y el precio son aproximados; reintentamos en unos segundos.', 'warning');
+    }
+    try {
+        const o = document.getElementById('origin-autocomplete')?._routeEndpoint?.latLng;
+        const d = document.getElementById('destination-autocomplete')?._routeEndpoint?.latLng;
+        if (!o || !d) return;
+        const key = `${Number(o.lat).toFixed(4)},${Number(o.lng).toFixed(4)}>${Number(d.lat).toFixed(4)},${Number(d.lng).toFixed(4)}`;
+        if (window._hrApproxRetryKey === key) return;
+        window._hrApproxRetryKey = key;
+        clearTimeout(window._hrApproxRetryTimer);
+        let waits = 0;
+        const retry = () => {
+            // Un cálculo puede seguir abierto esperando una respuesta del pasajero (p. ej. la
+            // pregunta «¿agregar una parada?»): esperar a que termine, hasta ~40 s.
+            if (window._tripRouteCalcInFlight > 0) {
+                if (waits++ < 5) window._hrApproxRetryTimer = setTimeout(retry, 7000);
+                return;
+            }
+            // Las tarjetas de precio (Moto / Taxi VIP / …) y la tarjeta de tarifa se recalculan
+            // por caminos distintos: refrescar las dos.
+            try { window.showServiceOptionsIfReady?.(); } catch (_) {}
+            try {
+                if (!document.getElementById('fare-card')?.classList.contains('hidden')) window.calculateTripRoute?.({ silent: true });
+            } catch (_) {}
+        };
+        window._hrApproxRetryTimer = setTimeout(retry, 12000);
+    } catch (_) {}
+};
+
 window.computeMultiStopRouteMetrics = async (origin, destination, stopsList = [], { hourlyMulti = false, estimateOnly = false } = {}) => {
     const orderedChain = hourlyMulti
         ? [
@@ -195,12 +234,14 @@ window.computeMultiStopRouteMetrics = async (origin, destination, stopsList = []
     let fullPath = [];
     let totalKm = 0;
     let totalDurMs = 0;
+    let anyEstimated = false;
     const segments = [];
     for (let i = 0; i < points.length - 1; i++) {
         const seg = estimateOnly
             ? (window.estimateDrivingRoute?.(points[i], points[i + 1]) || null)
             : await window.computeDrivingRoute(points[i], points[i + 1], { mode: 'once' });
         if (!seg) continue;
+        if (seg.estimated && !estimateOnly) anyEstimated = true;
         let segPath = seg.path || [];
         if (fullPath.length > 0 && segPath.length > 0) {
             segPath = segPath.slice(1);
@@ -236,6 +277,7 @@ window.computeMultiStopRouteMetrics = async (origin, destination, stopsList = []
             durationMillis: totalDurMs,
         }],
         previewOnly: true,
+        estimated: anyEstimated,
         origin: points[0]?.latLng || null,
         destination: points[points.length - 1]?.latLng || null,
     };
@@ -784,15 +826,18 @@ window.calculateTripRoute = async (options = {}) => {
         if (hasMultiStops && !isHourlyCalc) {
             // STANDARD + extra stops: compute chained route through all points (origin + stops in order + destination last)
             const stopsList = window.tripAdditionalStops || [];
+            // v139 · Con el mapa OSM las rutas por calle no cuestan: cada tramo se calcula por calle.
+            // Con Google se mantiene el estimado (ahorro de facturación).
             const metrics = await window.computeMultiStopRouteMetrics?.(
                 origin,
                 destination,
                 stopsList,
-                { hourlyMulti: false, estimateOnly: true }
+                { hourlyMulti: false, estimateOnly: !window.hrOsmActive }
             );
             if (metrics?.totalKm > 0 && metrics.combinedRoute) {
                 km = metrics.totalKm;
                 route = metrics.combinedRoute;
+                if (route.estimated) window.hrNoteApproxRoute?.();
                 window.clearRoutePolylines?.();
                 window.drawRouteOnMap(route);
                 window.currentRouteData = route;
@@ -863,6 +908,8 @@ window.calculateTripRoute = async (options = {}) => {
             km = (typeof window.getRouteDistanceKm === 'function')
                 ? window.getRouteDistanceKm(route)
                 : ((route.distanceMeters || route?.legs?.[0]?.distanceMeters || 0) / 1000);
+            // v139 · Antes la distancia aproximada (línea recta × 1.25) se cobraba sin avisar.
+            if (route.estimated && !estimateOnly) window.hrNoteApproxRoute?.();
         } else {
             // Hourly: try to compute route if destination exists (para cobrar km en ciudad a ciudad)
             if (destination?.latLng) {
@@ -1072,7 +1119,11 @@ window.calculateTripRoute = async (options = {}) => {
         let freightFareQuote = null;
         let fareKm = km;
         if (!isHourlyCalc && hasStandardExtraStops && origin?.latLng && destination?.latLng) {
-            const directEst = window.estimateDrivingRoute?.(origin.latLng, destination.latLng);
+            let directEst = null;
+            if (window.hrOsmActive) {
+                try { directEst = await window.computeDrivingRoute(origin.latLng, destination.latLng, { mode: 'once' }); } catch (_) {}
+            }
+            if (!directEst) directEst = window.estimateDrivingRoute?.(origin.latLng, destination.latLng);
             const directKm = directEst?.distanceMeters ? (directEst.distanceMeters / 1000) : 0;
             if (directKm > 0) fareKm = directKm;
         }
