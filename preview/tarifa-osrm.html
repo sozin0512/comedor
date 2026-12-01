@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Tarifa OSRM</title>
+    <link rel="stylesheet" href="../css/app.css">
+    <style>
+        html, body { margin: 0; min-height: 100%; background: #f4f7fb; font-family: system-ui, sans-serif; }
+        .shot { display: none; padding: 16px 14px 28px; }
+        body[data-shot="quote"] .shot-quote,
+        body[data-shot="final"] .shot-final { display: block; }
+        .card {
+            background: #fff; border-radius: 22px; padding: 16px;
+            box-shadow: 0 10px 28px rgba(15, 23, 42, .08);
+        }
+        .kicker { margin: 0; font-size: 12px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: #64748b; }
+        h1 { margin: 4px 0 0; font-size: 28px; }
+        .row { display: flex; justify-content: space-between; gap: 12px; margin-top: 10px; font-weight: 700; }
+        .row span { color: #64748b; font-weight: 700; }
+        .note { margin: 12px 0 0; font-size: 13px; color: #b45309; font-weight: 700; }
+        .ok { color: #047857; }
+        button {
+            margin-top: 16px; width: 100%; border: 0; border-radius: 16px; background: #0f172a; color: #fff;
+            font-weight: 900; min-height: 52px; font-size: 16px;
+        }
+    </style>
+</head>
+<body>
+    <div class="shot shot-quote">
+        <p class="kicker">Ejemplo · Comayagua · OSRM demo</p>
+        <div class="card">
+            <p class="kicker">Cotización antes del viaje</p>
+            <h1>L 55.00</h1>
+            <div class="row"><span>Por calle</span><b>2.9 km</b></div>
+            <div class="row"><span>Duración</span><b>8 min</b></div>
+            <div class="row"><span>Taxi VIP</span><b>base 0 + L 19/km</b></div>
+            <div class="row"><span>Mínima</span><b>L 40</b></div>
+            <p class="note">Parque Central → Hospital Santa Teresa. Sin Google Routes.</p>
+            <button type="button">PEDIR TAXI VIP</button>
+        </div>
+    </div>
+    <div class="shot shot-final">
+        <p class="kicker">Ejemplo · al finalizar</p>
+        <div class="card">
+            <p class="kicker">Precio final</p>
+            <h1>L 76.00</h1>
+            <div class="row"><span>Cotizado</span><b>L 55.00 · 2.9 km</b></div>
+            <div class="row"><span>Recorrido real</span><b>4.0 km</b></div>
+            <p class="note">La ruta real superó la cotización en más de 15 %.</p>
+            <p class="ok">No baja de la mínima. El conductor y el pasajero ven este motivo.</p>
+            <button type="button">LISTO</button>
+        </div>
+    </div>
+    <script>
+        document.body.dataset.shot = new URLSearchParams(location.search).get('shot') || 'quote';
+    </script>
+</body>
+</html>

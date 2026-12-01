@@ -4,9 +4,14 @@
  */
 export const APP_CONFIG = {
     /** Sube este número cada vez que publicas cambios (y el mismo valor en version.json). */
-    appVersion: '2026.10.26.134',
+    appVersion: '2026.10.26.135',
     /** Push nativo Android (auto: google-services.json + paquete APK) */
     androidFcmEnabled: true,
+    /**
+     * Servidor OSRM propio (Railway). Mientras no esté, la vista previa usa el demo público.
+     * Formato: {osrmUrl}/route/v1/driving/lon,lat;lon,lat?overview=false
+     */
+    osrmUrl: 'https://router.project-osrm.org',
     firebase: {
         apiKey: "AIzaSyCJfh_J-5gx25yl0OWV5a7-8tLfbI0cjRQ",
         authDomain: "comedor-86278.firebaseapp.com",

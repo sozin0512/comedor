@@ -7528,7 +7528,7 @@ window.recoverGoogleMapAfterResume = function recoverGoogleMapAfterResume(reason
         };
 
         /** Ruta barata (haversine × 1.25). Cero llamadas a Routes/Directions. */
-        window.estimateDrivingRoute = (from, to) => {
+        window.estimateDrivingRoute = (from, to, factor = 1.25) => {
             const o = window.latLngFromRoutePoint(from) || from;
             const d = window.latLngFromRoutePoint(to) || to;
             if (!o || !d || o.lat == null || d.lat == null) return null;
@@ -7539,8 +7539,9 @@ window.recoverGoogleMapAfterResume = function recoverGoogleMapAfterResume(reason
             const a = Math.sin(dLat / 2) ** 2
                 + Math.cos(toRad(o.lat)) * Math.cos(toRad(d.lat)) * Math.sin(dLng / 2) ** 2;
             const lineKm = earthKm * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-            const distanceMeters = Math.round(lineKm * 1000 * 1.25);
-            const durationMillis = Math.round((lineKm * 1.25 / 35) * 3600 * 1000);
+            const mult = Number(factor) > 0 ? Number(factor) : 1.25;
+            const distanceMeters = Math.round(lineKm * 1000 * mult);
+            const durationMillis = Math.round((lineKm * mult / 28) * 3600 * 1000);
             return {
                 distanceMeters,
                 durationMillis,
@@ -7657,10 +7658,6 @@ window.recoverGoogleMapAfterResume = function recoverGoogleMapAfterResume(reason
                 || (window.isDriverNavigating?.() || window.driverNavMode === true ? 'nav' : 'once');
             window._sparseRouteCandidate = null;
 
-            if (mode === 'estimate') {
-                return window.estimateDrivingRoute(o, d);
-            }
-
             const routeCacheKey = `${o.lat.toFixed(4)},${o.lng.toFixed(4)}->${d.lat.toFixed(4)},${d.lng.toFixed(4)}`;
             const cached = window._routeComputeCache?.get(routeCacheKey);
             const cachedRoute = cached?.route;
@@ -7669,6 +7666,29 @@ window.recoverGoogleMapAfterResume = function recoverGoogleMapAfterResume(reason
                 && cachedRoute.path?.length >= 2
                 && Date.now() - cached.ts < (window._routeCacheTtlMs || 600000);
             if (cacheOk) return cachedRoute;
+
+            const rememberRoute = (built) => {
+                if (!built) return built;
+                try {
+                    if (!window._routeComputeCache) window._routeComputeCache = new Map();
+                    window._routeComputeCache.set(routeCacheKey, { route: built, ts: Date.now() });
+                } catch (_) {}
+                return built;
+            };
+            const osrmFirst = await window.hrOsrmDrivingRoute?.(o, d, { path: mode !== 'estimate' });
+            if (osrmFirst?.quoteSource === 'osrm' && osrmFirst.distanceMeters > 0) {
+                return mode === 'estimate' ? osrmFirst : rememberRoute(osrmFirst);
+            }
+            if (window.HR_USE_GOOGLE_ROUTES !== true) {
+                const estimated = osrmFirst?.quoteSource === 'straight'
+                    ? osrmFirst
+                    : window.estimateDrivingRoute(o, d, 1.35);
+                if (estimated) {
+                    estimated.estimated = true;
+                    estimated.quoteSource = 'straight';
+                }
+                return mode === 'estimate' ? estimated : rememberRoute(estimated);
+            }
 
             const buildRouteResultFromApi = async (routeInstance) => {
                 if (!routeInstance) return null;
