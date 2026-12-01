@@ -20,7 +20,7 @@ import {
 import {
     normalizeHondurasPhone, formatHondurasPhone, getWhatsAppLink
 } from "./phone-utils.js?v=2026.10.26.134";
-import { initStorage, resolvePhotoUrl, uploadFile, uploadDataUrl } from "./storage.js?v=2026.10.26.134";
+import { initStorage, resolvePhotoUrl, uploadFile, uploadDataUrl, setStorageAuth, installStoredMediaHydrator } from "./storage.js?v=2026.10.26.134";
 import {
     ensureReferralCode, processReferral, claimPendingReferralRewards,
     getMyReferrals, resolveReferralCodeInput, getPendingReferralCode,
@@ -536,6 +536,12 @@ try {
 }
 const storage = initStorage(app);
 window.storage = storage;
+setStorageAuth(() => {
+    const user = auth.currentUser;
+    if (!user?.getIdToken) return Promise.reject(new Error('Inicia sesión para subir archivos.'));
+    return user.getIdToken();
+});
+installStoredMediaHydrator();
 const appId = APP_CONFIG.appId;
 window.db = db;
 window.appId = appId;
@@ -26512,6 +26518,9 @@ if (document.readyState === 'loading') {
         if (!window.downloadRefImage) {
             window.downloadRefImage = async (url, personName, type = 'foto') => {
                 if (!url) return;
+                if (typeof window.hrResolveReadableUrl === 'function') {
+                    try { url = await window.hrResolveReadableUrl(url) || url; } catch (_) {}
+                }
                 const safeName = (personName || 'usuario').replace(/[^a-z0-9]/gi, '_');
                 const filename = `${type}-${safeName}-${new Date().toISOString().slice(0,10)}.jpg`;
 
@@ -26956,6 +26965,10 @@ if (document.readyState === 'loading') {
         // You MUST configure CORS on the Firebase Storage bucket to allow http://127.0.0.1:5500
         // for images to be embedded in the PDF. The code falls back to printing the image URLs.
         async function loadImageAsBase64(url) {
+            let src = url;
+            if (typeof window.hrResolveReadableUrl === 'function') {
+                try { src = await window.hrResolveReadableUrl(url) || url; } catch (_) {}
+            }
             return new Promise((resolve) => {
                 const img = new Image();
                 img.crossOrigin = 'anonymous';
@@ -26984,7 +26997,8 @@ if (document.readyState === 'loading') {
                     console.warn('Image load blocked (CORS on localhost):', url);
                     resolve(null);
                 };
-                img.src = url + (url.includes('?') ? '&' : '?') + 't=' + Date.now();
+                const signed = /[?&]X-Amz-Signature=/i.test(src);
+                img.src = signed ? src : (src + (String(src).includes('?') ? '&' : '?') + 't=' + Date.now());
             });
         }
 
@@ -32020,6 +32034,9 @@ onAuthStateChanged(auth, async (user) => {
         if (!window.downloadRefImage) {
             window.downloadRefImage = async (url, personName, type = 'foto') => {
                 if (!url) return;
+                if (typeof window.hrResolveReadableUrl === 'function') {
+                    try { url = await window.hrResolveReadableUrl(url) || url; } catch (_) {}
+                }
                 const safeName = (personName || 'usuario').replace(/[^a-z0-9]/gi, '_');
                 const filename = `${type}-${safeName}-${new Date().toISOString().slice(0,10)}.jpg`;
 

@@ -14,7 +14,7 @@ const ROOT = path.resolve(__dirname, '..');
 const OUT = path.join(ROOT, 'dist-hosting');
 
 const SKIP_TOP = new Set([
-    'android', 'functions', 'whatsapp-bot', 'www', 'scripts', 'docs', 'node_modules', 'dist-hosting',
+    'android', 'functions', 'whatsapp-bot', 'www', 'scripts', 'docs', 'node_modules', 'dist-hosting', 'server',
     'firebase.json', 'cors.json', 'debug_app_section.txt', 'package.json', 'package-lock.json',
     'capacitor.config.json', 'tailwind.config.js', 'firestore.rules', 'firestore.indexes.json', 'storage.rules',
 ]);

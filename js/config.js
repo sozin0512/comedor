@@ -20,6 +20,18 @@ export const APP_CONFIG = {
         vapidKey: "BHHLzBz4GMpiAdNjSMZdbn9bW95nm5A25FtHDatN935Yt-S9591TdzG7BF3tI2EkZNJIbJ_6lKPr2bSNB5Jn5m4"
     },
     appId: "comayagua-vip-pro-v4",
+    /**
+     * Dónde se guardan los archivos NUEVOS (verificación, documentos del vehículo,
+     * depósitos, logos, productos y el resto de rutas de storage.rules).
+     * 'firebase' es el predeterminado: la app se comporta igual que hoy.
+     * 'r2' pide URLs firmadas al servicio de server/ y sube a Cloudflare R2.
+     * Una URL ya guardada de Firebase se sigue leyendo desde Firebase.
+     */
+    storageProvider: 'firebase',
+    /** URL HTTPS del servicio, sin barra final. Solo se usa si storageProvider es 'r2'. */
+    storageServiceUrl: '',
+    /** Base pública de logos y productos (sin barra final). Ayuda a reconocer esas URLs al leerlas. */
+    r2PublicUrl: '',
     googleMaps: {
         // Misma clave para Maps JS API (debe tener Places, Routes y Maps habilitados)
         apiKey: "AIzaSyBCpZ209ORRrbbEDTx0wNUMei0kHXyCZYQ",

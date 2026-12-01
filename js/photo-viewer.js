@@ -13,7 +13,14 @@ function safeSrc(src) {
 }
 
 export function showEnlargedPhoto(src, labelOrMeta = null) {
-    const url = safeSrc(src);
+    const raw = String(src || '').trim();
+    if (/^r2:/i.test(raw) && typeof window !== 'undefined' && typeof window.hrResolveReadableUrl === 'function') {
+        window.hrResolveReadableUrl(raw).then((resolved) => {
+            if (resolved && !/^r2:/i.test(resolved)) showEnlargedPhoto(resolved, labelOrMeta);
+        }).catch(() => {});
+        return;
+    }
+    const url = safeSrc(raw);
     if (!url || typeof document === 'undefined') return;
     let label = 'Imagen';
     let personName = '';
