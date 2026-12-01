@@ -4,7 +4,7 @@
  */
 export const APP_CONFIG = {
     /** Sube este número cada vez que publicas cambios (y el mismo valor en version.json). */
-    appVersion: '2026.10.26.134',
+    appVersion: '2026.10.26.135',
     /** Push nativo Android (auto: google-services.json + paquete APK) */
     androidFcmEnabled: true,
     firebase: {
@@ -20,6 +20,16 @@ export const APP_CONFIG = {
         vapidKey: "BHHLzBz4GMpiAdNjSMZdbn9bW95nm5A25FtHDatN935Yt-S9591TdzG7BF3tI2EkZNJIbJ_6lKPr2bSNB5Jn5m4"
     },
     appId: "comayagua-vip-pro-v4",
+    /**
+     * Archivos NUEVOS (verificación, documentos del vehículo, depósitos, logos,
+     * productos y el resto de rutas de storage.rules) van a Cloudflare R2.
+     * Una URL ya guardada de Firebase se sigue leyendo desde Firebase.
+     */
+    storageProvider: 'r2',
+    /** Worker de URLs firmadas. Sin barra final. */
+    storageServiceUrl: 'https://honduraite-storage.honduraite.workers.dev',
+    /** Base pública de logos y productos (bucket honduraite-public), sin barra final. */
+    r2PublicUrl: 'https://pub-30e1c6e2fd8545b79eab841f0a255ff1.r2.dev',
     googleMaps: {
         // Misma clave para Maps JS API (debe tener Places, Routes y Maps habilitados)
         apiKey: "AIzaSyBCpZ209ORRrbbEDTx0wNUMei0kHXyCZYQ",

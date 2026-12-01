@@ -1,0 +1,239 @@
+import { authorize, storedValue, publicObjectUrl } from './permissions.js';
+import { resolveAccess, actorFrom } from './staff.js';
+
+const MAX_BODY = 32 * 1024;
+
+function applyCors(headers, origin, origins) {
+    if (origin && origins.includes(origin)) {
+        headers.set('Access-Control-Allow-Origin', origin);
+        headers.set('Vary', 'Origin');
+    }
+    headers.set('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+    headers.set('Access-Control-Allow-Headers', 'Authorization, Content-Type');
+    headers.set('Access-Control-Max-Age', '86400');
+}
+
+function json(cors, status, body) {
+    const headers = new Headers(cors);
+    headers.set('Content-Type', 'application/json; charset=utf-8');
+    headers.set('Cache-Control', 'no-store');
+    return new Response(body == null ? '' : JSON.stringify(body), { status, headers });
+}
+
+function bearer(request) {
+    const header = request.headers.get('authorization') || '';
+    const match = /^Bearer\s+(\S+)$/i.exec(header);
+    return match ? match[1] : '';
+}
+
+function isFirebaseStorageUrl(value) {
+    try {
+        const host = new URL(value).hostname.toLowerCase();
+        return host === 'firebasestorage.googleapis.com'
+            || host.endsWith('.firebasestorage.app')
+            || host === 'storage.googleapis.com';
+    } catch (_) {
+        return false;
+    }
+}
+
+function decodeKeyPath(pathname) {
+    return String(pathname || '').replace(/^\/+/, '').split('/').map((seg) => {
+        try { return decodeURIComponent(seg); } catch (_) { return seg; }
+    }).join('/');
+}
+
+export function extractRef(ref, config) {
+    const raw = String(ref || '').trim();
+    if (!raw) return { error: 'Falta la referencia del archivo.' };
+    if (raw.startsWith('gs://')) return { passthrough: raw, kind: 'firebase' };
+    if (/[?&]X-Amz-Signature=/i.test(raw)) return { passthrough: raw, kind: 'signed-url' };
+    if (isFirebaseStorageUrl(raw)) return { passthrough: raw, kind: 'firebase' };
+    if (raw.startsWith('r2://')) return { key: raw.slice('r2://'.length) };
+    if (raw.startsWith('r2:')) return { key: raw.slice(3) };
+    if (raw.startsWith('artifacts/')) return { key: raw.split('?')[0] };
+    const base = String(config.publicUrl || '').replace(/\/$/, '');
+    if (base && (raw === base || raw.startsWith(`${base}/`))) {
+        return { key: decodeKeyPath(raw.slice(base.length)) };
+    }
+    try {
+        const url = new URL(raw);
+        if (url.hostname.toLowerCase().endsWith('.r2.dev')) {
+            return { key: decodeKeyPath(url.pathname) };
+        }
+    } catch (_) {}
+    return { error: 'Referencia no reconocida.' };
+}
+
+function bucketName(config, decision) {
+    return decision.bucketKind === 'public' ? config.publicBucket : config.bucket;
+}
+
+async function readJson(request) {
+    const text = await request.text();
+    if (text.length > MAX_BODY) {
+        const err = new Error('Cuerpo demasiado grande.');
+        err.status = 413;
+        throw err;
+    }
+    if (!text) return {};
+    try {
+        return JSON.parse(text);
+    } catch (_) {
+        const err = new Error('JSON inválido.');
+        err.status = 400;
+        throw err;
+    }
+}
+
+/**
+ * Mismas rutas y el mismo JSON que el servicio anterior.
+ * verifyIdToken, getRoleDoc, presignUpload, presignRead y deleteObject se inyectan
+ * para poder probar sin credenciales.
+ */
+export function createHandler(deps) {
+    const { config } = deps;
+
+    async function who(request) {
+        const token = bearer(request);
+        if (!token) return { decoded: null, actor: actorFrom(null, null), tokenError: false };
+        let decoded = null;
+        try {
+            decoded = await deps.verifyIdToken(token);
+        } catch (_) {
+            decoded = null;
+        }
+        if (!decoded?.uid) return { decoded: null, actor: actorFrom(null, null), tokenError: true };
+        const access = await resolveAccess(decoded, deps.getRoleDoc);
+        return { decoded, actor: actorFrom(decoded, access), access, tokenError: false };
+    }
+
+    return async function handler(request) {
+        const cors = new Headers();
+        applyCors(cors, request.headers.get('origin'), config.origins);
+        const url = new URL(request.url);
+        const path = url.pathname.replace(/\/$/, '') || '/';
+
+        if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
+        if (request.method === 'GET' && path === '/health') return json(cors, 200, { ok: true });
+        if (request.method !== 'POST') return json(cors, 404, { error: 'not-found', message: 'No existe.' });
+
+        let body;
+        try {
+            body = await readJson(request);
+        } catch (err) {
+            return json(cors, err.status || 400, { error: 'bad-request', message: err.message || 'Solicitud inválida.' });
+        }
+
+        try {
+            if (path === '/v1/presign/upload') return await handleUpload(request, cors, body);
+            if (path === '/v1/presign/read') return await handleRead(request, cors, body);
+            if (path === '/v1/objects/delete') return await handleDelete(request, cors, body);
+            return json(cors, 404, { error: 'not-found', message: 'No existe.' });
+        } catch (_) {
+            return json(cors, 500, { error: 'internal', message: 'No se pudo preparar el archivo.' });
+        }
+    };
+
+    async function handleUpload(request, cors, body) {
+        const auth = await who(request);
+        if (auth.tokenError || !auth.actor.signedIn) {
+            return json(cors, 401, { error: 'unauthenticated', message: 'Inicia sesión.' });
+        }
+        const contentType = body.contentType == null ? '' : String(body.contentType);
+        const decision = authorize({
+            action: 'write',
+            path: body.path,
+            actor: auth.actor,
+            contentType,
+            contentLength: body.contentLength,
+            appId: config.appId,
+        });
+        if (!decision.ok) return json(cors, decision.status, { error: decision.code, message: decision.message });
+        if (decision.bucketKind === 'public' && !config.publicUrl) {
+            return json(cors, 500, { error: 'config', message: 'Falta R2_PUBLIC_URL.' });
+        }
+        const signed = await deps.presignUpload({
+            bucket: bucketName(config, decision),
+            key: decision.key,
+            contentType: contentType || undefined,
+            contentLength: body.contentLength,
+            expiresIn: config.uploadExpires,
+        });
+        const stored = storedValue(decision, config.publicUrl);
+        return json(cors, 200, {
+            method: 'PUT',
+            uploadUrl: signed.uploadUrl,
+            headers: signed.headers || {},
+            key: decision.key,
+            bucket: bucketName(config, decision),
+            visibility: decision.visibility,
+            stored,
+            expiresIn: config.uploadExpires,
+        });
+    }
+
+    async function handleRead(request, cors, body) {
+        const header = request.headers.get('authorization') || '';
+        if (header && !bearer(request)) {
+            return json(cors, 401, { error: 'unauthenticated', message: 'Inicia sesión.' });
+        }
+        const auth = await who(request);
+        if (auth.tokenError) return json(cors, 401, { error: 'unauthenticated', message: 'La sesión no es válida.' });
+        const extracted = extractRef(body.ref || body.path || body.key, config);
+        if (extracted.error) return json(cors, 400, { error: 'bad-request', message: extracted.error });
+        if (extracted.passthrough) {
+            return json(cors, 200, { url: extracted.passthrough, kind: extracted.kind, stored: extracted.passthrough });
+        }
+        const decision = authorize({
+            action: 'read',
+            path: extracted.key,
+            actor: auth.actor,
+            appId: config.appId,
+        });
+        if (!decision.ok) return json(cors, decision.status, { error: decision.code, message: decision.message });
+        if (decision.bucketKind === 'public') {
+            const publicUrl = publicObjectUrl(config.publicUrl, decision.key);
+            return json(cors, 200, {
+                url: publicUrl,
+                kind: 'public',
+                stored: publicUrl,
+                key: decision.key,
+                visibility: decision.visibility,
+            });
+        }
+        const signed = await deps.presignRead({
+            bucket: bucketName(config, decision),
+            key: decision.key,
+            expiresIn: config.readExpires,
+        });
+        return json(cors, 200, {
+            url: signed.url,
+            kind: 'signed',
+            stored: `r2://${decision.key}`,
+            key: decision.key,
+            visibility: decision.visibility,
+            expiresIn: config.readExpires,
+        });
+    }
+
+    async function handleDelete(request, cors, body) {
+        const auth = await who(request);
+        if (auth.tokenError || !auth.actor.signedIn) {
+            return json(cors, 401, { error: 'unauthenticated', message: 'Inicia sesión.' });
+        }
+        const extracted = extractRef(body.path || body.ref || body.key, config);
+        if (extracted.error || !extracted.key) {
+            return json(cors, 400, { error: 'bad-request', message: extracted.error || 'Indica la ruta del archivo.' });
+        }
+        const decision = authorize({
+            action: 'delete',
+            path: extracted.key,
+            actor: auth.actor,
+            appId: config.appId,
+        });
+        if (!decision.ok) return json(cors, decision.status, { error: decision.code, message: decision.message });
+        await deps.deleteObject({ bucket: bucketName(config, decision), key: decision.key });
+        return json(cors, 200, { ok: true, key: decision.key });
+    }
+}

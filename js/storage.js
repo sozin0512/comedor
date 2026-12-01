@@ -1,4 +1,6 @@
 import { getStorage, ref, uploadString, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-storage.js";
+import { APP_CONFIG } from "./config.js";
+import { getStorageProvider, readRoute } from "./storage-routing.js";
 
 export function initStorage(app) {
     return getStorage(app);
@@ -6,6 +8,66 @@ export function initStorage(app) {
 
 export function isDataUrl(value) {
     return typeof value === "string" && value.startsWith("data:");
+}
+
+function appConfig() {
+    if (typeof window !== "undefined" && window.APP_CONFIG) return window.APP_CONFIG;
+    return APP_CONFIG;
+}
+
+function useR2() {
+    return getStorageProvider(appConfig()) === "r2";
+}
+
+let getIdToken = async () => {
+    const user = typeof window !== "undefined" ? window.auth?.currentUser : null;
+    if (!user?.getIdToken) throw new Error("Inicia sesión para subir archivos.");
+    return user.getIdToken();
+};
+
+/** La app inyecta el token de Firebase Auth (auth.currentUser.getIdToken). */
+export function setStorageAuth(fn) {
+    if (typeof fn === "function") getIdToken = fn;
+}
+
+function serviceBase() {
+    const url = String(appConfig().storageServiceUrl || "").trim().replace(/\/$/, "");
+    if (!url) throw new Error("Falta la dirección del servicio de archivos.");
+    return url;
+}
+
+function fetchSignal(ms) {
+    try {
+        if (typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function") {
+            return AbortSignal.timeout(ms);
+        }
+    } catch (_) {}
+    return undefined;
+}
+
+async function postService(pathname, body, { auth = true } = {}) {
+    const headers = { "Content-Type": "application/json" };
+    if (auth) {
+        headers.Authorization = `Bearer ${await getIdToken()}`;
+    } else {
+        try {
+            const token = await getIdToken();
+            if (token) headers.Authorization = `Bearer ${token}`;
+        } catch (_) {}
+    }
+    const res = await fetch(`${serviceBase()}${pathname}`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify(body),
+        signal: fetchSignal(20000),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+        const err = new Error(data.message || "No se pudo preparar el archivo.");
+        err.code = data.error || String(res.status);
+        throw err;
+    }
+    return data;
 }
 
 function dataUrlToBlob(dataUrl) {
@@ -19,7 +81,47 @@ function dataUrlToBlob(dataUrl) {
     return new Blob([bytes], { type: mime });
 }
 
+function putPresigned(uploadUrl, blob, headers, onProgress) {
+    return new Promise((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open("PUT", uploadUrl);
+        const extra = headers || {};
+        Object.keys(extra).forEach((name) => {
+            if (String(name).toLowerCase() === "content-length") return;
+            if (extra[name]) xhr.setRequestHeader(name, extra[name]);
+        });
+        xhr.onload = () => {
+            if (xhr.status >= 200 && xhr.status < 300) resolve();
+            else reject(new Error("No se pudo subir el archivo."));
+        };
+        xhr.onerror = () => reject(new Error("No se pudo subir el archivo."));
+        if (typeof onProgress === "function") {
+            xhr.upload.onprogress = (event) => {
+                if (!event.lengthComputable) return;
+                onProgress({ bytesTransferred: event.loaded, totalBytes: event.total });
+            };
+        }
+        xhr.send(blob);
+    });
+}
+
+async function uploadBlobR2(blob, storagePath, contentType, onProgress) {
+    const type = contentType || blob.type || "image/jpeg";
+    const signed = await postService("/v1/presign/upload", {
+        path: storagePath,
+        contentType: type,
+        contentLength: blob.size,
+    });
+    await putPresigned(signed.uploadUrl, blob, signed.headers, onProgress);
+    if (!signed.stored) throw new Error("El servicio no devolvió la referencia del archivo.");
+    return signed.stored;
+}
+
 export async function uploadDataUrl(storage, dataUrl, storagePath) {
+    if (useR2()) {
+        const blob = dataUrlToBlob(dataUrl);
+        return uploadBlobR2(blob, storagePath, blob.type || "image/jpeg");
+    }
     const storageRef = ref(storage, storagePath);
     try {
         const blob = dataUrlToBlob(dataUrl);
@@ -30,14 +132,15 @@ export async function uploadDataUrl(storage, dataUrl, storagePath) {
     return getDownloadURL(storageRef);
 }
 
-export async function uploadFile(storage, file, storagePath) {
+export async function uploadFile(storage, file, storagePath, opts = {}) {
+    const type = opts.contentType || file?.type || 'image/jpeg';
+    if (useR2()) return uploadBlobR2(file, storagePath, type, opts.onProgress);
     const storageRef = ref(storage, storagePath);
-    const type = file?.type || 'image/jpeg';
     await uploadBytes(storageRef, file, { contentType: type });
     return getDownloadURL(storageRef);
 }
 
-/** Si es base64 o File lo sube a Storage; si ya es URL la devuelve tal cual. */
+/** Si es base64 o File lo sube; si ya es URL o referencia la devuelve tal cual. */
 export async function resolvePhotoUrl(storage, value, storagePath) {
     if (!value) return null;
     if (!isDataUrl(value) && !(value instanceof File) && typeof value !== 'string') return value;
@@ -46,4 +149,93 @@ export async function resolvePhotoUrl(storage, value, storagePath) {
     }
     if (!isDataUrl(value)) return value;
     return uploadDataUrl(storage, value, storagePath);
+}
+
+const readCache = new Map();
+const readInflight = new Map();
+
+/**
+ * Firebase y URLs públicas se devuelven igual.
+ * Una referencia r2:// o una ruta artifacts/ pide un GET firmado (o la URL pública, si el servicio dice que lo es).
+ */
+export async function resolveReadableUrl(value) {
+    const route = readRoute(value, appConfig());
+    if (route.action === "empty") return "";
+    if (route.action === "use") return route.url;
+    const refKey = route.ref;
+    const hit = readCache.get(refKey);
+    if (hit && hit.exp > Date.now()) return hit.url;
+    if (readInflight.has(refKey)) return readInflight.get(refKey);
+    const pending = (async () => {
+        const data = await postService("/v1/presign/read", { ref: refKey }, { auth: false });
+        const url = data.url || "";
+        if (url && data.kind === "signed") {
+            const ttl = Math.max(15, Number(data.expiresIn) || 900);
+            readCache.set(refKey, { url, exp: Date.now() + Math.max(5, ttl - 30) * 1000 });
+        }
+        return url;
+    })();
+    readInflight.set(refKey, pending);
+    try {
+        return await pending;
+    } finally {
+        readInflight.delete(refKey);
+    }
+}
+
+export async function deleteStoredObject(pathOrRef) {
+    await postService("/v1/objects/delete", { path: pathOrRef });
+}
+
+function mediaAttr(el) {
+    if (!el || el.nodeType !== 1 || !el.getAttribute) return "";
+    const src = el.getAttribute("src");
+    if (src && src.startsWith("r2:")) return "src";
+    const href = el.getAttribute("href");
+    if (href && href.startsWith("r2:")) return "href";
+    return "";
+}
+
+/**
+ * Las plantillas ponen r2:// en el src. Esto lo cambia por una URL firmada
+ * cuando el nodo entra al documento. Con el proveedor en firebase no hay
+ * referencias r2:// y no hace ninguna petición.
+ */
+export function installStoredMediaHydrator() {
+    if (typeof document === "undefined" || typeof window === "undefined") return;
+    window.hrResolveReadableUrl = resolveReadableUrl;
+    if (window.__hrMediaHydrator) return;
+    window.__hrMediaHydrator = true;
+
+    const hydrate = (el) => {
+        const attr = mediaAttr(el);
+        if (!attr) return;
+        const raw = el.getAttribute(attr);
+        if (!raw || el.getAttribute("data-hr-loading") === raw) return;
+        el.setAttribute("data-hr-loading", raw);
+        resolveReadableUrl(raw).then((url) => {
+            if (url && el.getAttribute(attr) === raw) el.setAttribute(attr, url);
+        }).catch(() => {}).finally(() => {
+            if (el.getAttribute("data-hr-loading") === raw) el.removeAttribute("data-hr-loading");
+        });
+    };
+    const scanAdded = (node) => {
+        hydrate(node);
+        if (node.querySelectorAll) node.querySelectorAll("img, audio, video, source, a").forEach(hydrate);
+    };
+    const obs = new MutationObserver((records) => {
+        for (const rec of records) {
+            if (rec.type === "attributes") hydrate(rec.target);
+            else rec.addedNodes.forEach(scanAdded);
+        }
+    });
+    if (document.documentElement) {
+        obs.observe(document.documentElement, {
+            subtree: true,
+            childList: true,
+            attributes: true,
+            attributeFilter: ["src", "href"],
+        });
+        scanAdded(document.documentElement);
+    }
 }

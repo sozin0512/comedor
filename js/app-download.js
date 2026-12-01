@@ -4,6 +4,8 @@
 import {
     ref, uploadBytesResumable, getDownloadURL, deleteObject
 } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-storage.js';
+import { uploadFile, deleteStoredObject } from './storage.js';
+import { getStorageProvider, planRead } from './storage-routing.js';
 import {
     doc, getDoc, setDoc, serverTimestamp, onSnapshot
 } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
@@ -770,7 +772,7 @@ async function uploadAndroidApk(file, { version = '', notes = '' } = {}) {
     window.showToast?.('Subiendo APK… verás el % abajo. No cierres esta página.', 'info');
 
     const path = apkStoragePath(file.name.endsWith('.apk') ? file.name : 'honduraite.apk');
-    const storageFileRef = ref(storageRef, path);
+    const storageFileRef = getStorageProvider(window.APP_CONFIG) === 'r2' ? null : ref(storageRef, path);
     const buildId = Date.now();
     // Preferir versión escrita por admin; si vacío, la del proyecto (config/meta)
     const fallbackVer = (typeof window !== 'undefined' && (
@@ -780,42 +782,49 @@ async function uploadAndroidApk(file, { version = '', notes = '' } = {}) {
     )) || '';
     const versionLabel = (version || fallbackVer || `build-${buildId}`).trim();
 
-    try {
-        const task = uploadBytesResumable(storageFileRef, file, {
-            contentType: 'application/vnd.android.package-archive',
-            customMetadata: {
-                uploadedBy: getCurrentUser()?.uid || '',
-                version: versionLabel,
-                buildId: String(buildId),
-            },
-        });
+    const paintProgress = (done, total) => {
+        const safeTotal = total || file.size || 1;
+        const pct = Math.min(100, Math.round((done / safeTotal) * 100));
+        if (fill) fill.style.width = `${pct}%`;
+        if (pctEl) pctEl.textContent = `${pct}%`;
+        if (detailEl) detailEl.textContent = `${formatBytes(done)} / ${formatBytes(safeTotal)} · ${pct}%`;
+        if (labelEl) {
+            labelEl.innerHTML = pct < 100
+                ? `<i class="fas fa-spinner fa-spin"></i> Subiendo… ${pct}%`
+                : '<i class="fas fa-cog fa-spin"></i> Guardando enlace…';
+        }
+    };
 
-        await new Promise((resolve, reject) => {
-            task.on('state_changed',
-                (snap) => {
-                    const total = snap.totalBytes || file.size || 1;
-                    const done = snap.bytesTransferred || 0;
-                    const pct = Math.min(100, Math.round((done / total) * 100));
-                    if (fill) fill.style.width = `${pct}%`;
-                    if (pctEl) pctEl.textContent = `${pct}%`;
-                    if (detailEl) {
-                        detailEl.textContent = `${formatBytes(done)} / ${formatBytes(total)} · ${pct}%`;
-                    }
-                    if (labelEl) {
-                        labelEl.innerHTML = pct < 100
-                            ? `<i class="fas fa-spinner fa-spin"></i> Subiendo… ${pct}%`
-                            : '<i class="fas fa-cog fa-spin"></i> Guardando enlace…';
-                    }
+    try {
+        let url;
+        if (getStorageProvider(window.APP_CONFIG) === 'r2') {
+            url = await uploadFile(storageRef, file, path, {
+                contentType: 'application/vnd.android.package-archive',
+                onProgress: (snap) => paintProgress(snap.bytesTransferred || 0, snap.totalBytes || file.size),
+            });
+        } else {
+            const task = uploadBytesResumable(storageFileRef, file, {
+                contentType: 'application/vnd.android.package-archive',
+                customMetadata: {
+                    uploadedBy: getCurrentUser()?.uid || '',
+                    version: versionLabel,
+                    buildId: String(buildId),
                 },
-                reject,
-                resolve
-            );
-        });
+            });
+
+            await new Promise((resolve, reject) => {
+                task.on('state_changed',
+                    (snap) => paintProgress(snap.bytesTransferred || 0, snap.totalBytes || file.size),
+                    reject,
+                    resolve
+                );
+            });
+            url = await getDownloadURL(storageFileRef);
+        }
 
         if (labelEl) {
             labelEl.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Guardando en la base de datos…';
         }
-        const url = await getDownloadURL(storageFileRef);
         // Siempre el mismo esquema que build.gradle (2026.07.30.1 → 2026073001)
         const versionCode = versionLabelToCode(versionLabel) || 0;
         if (!versionCode && versionLabel) {
@@ -912,12 +921,23 @@ async function removeAndroidApk() {
     }
     const meta = cachedApkMeta || await loadApkMeta();
     try {
-        if (meta?.storagePath && storageRef) {
-            try {
+        const storedKind = planRead(meta?.url || '', { publicBase: window.APP_CONFIG?.r2PublicUrl || '' }).kind;
+        const firebaseUrl = storedKind === 'firebase';
+        const onR2 = !firebaseUrl && (
+            getStorageProvider(window.APP_CONFIG) === 'r2'
+            || storedKind === 'public'
+            || storedKind === 'signed'
+            || storedKind === 'signed-url'
+            || String(meta?.url || '').startsWith('r2:')
+        );
+        try {
+            if (onR2 && (meta?.storagePath || meta?.url)) {
+                await deleteStoredObject(meta.storagePath || meta.url);
+            } else if (meta?.storagePath && storageRef) {
                 await deleteObject(ref(storageRef, meta.storagePath));
-            } catch (e) {
-                console.warn('[app-download] delete storage file:', e);
             }
+        } catch (e) {
+            console.warn('[app-download] delete storage file:', e);
         }
         await setDoc(settingsDocRef(), {
             androidApkUrl: null,
