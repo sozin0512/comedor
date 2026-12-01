@@ -4,29 +4,29 @@ import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/
 import {
     isEmailLike, maskEmail, syncAuthPhoneIndex, resolveLoginEmail,
     authErrorMessage, sendPasswordResetForIdentifier
-} from "./auth-credentials.js?v=2026.10.26.135";
+} from "./auth-credentials.js?v=2026.10.26.136";
 import {
     collection, addDoc, onSnapshot, doc, getDoc, setDoc, updateDoc, deleteDoc, deleteField, serverTimestamp,
     arrayUnion, getDocs, getCountFromServer, runTransaction, query, where, orderBy, limit,
     initializeFirestore, persistentLocalCache, persistentMultipleTabManager, memoryLocalCache,
     Timestamp
 } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
-import { APP_CONFIG } from "./config.js?v=2026.10.26.135";
-import { showEnlargedPhoto as sharedShowEnlargedPhoto } from "./photo-viewer.js?v=2026.10.26.135";
+import { APP_CONFIG } from "./config.js?v=2026.10.26.136";
+import { showEnlargedPhoto as sharedShowEnlargedPhoto } from "./photo-viewer.js?v=2026.10.26.136";
 import {
     initMarketDetection, isUsMarket, formatMoney, applyMarketFromCoords,
     getCurrencyCode, isServiceAllowedInMarket, filterTypesForMarket
-} from "./market.js?v=2026.10.26.135";
+} from "./market.js?v=2026.10.26.136";
 import {
     normalizeHondurasPhone, formatHondurasPhone, getWhatsAppLink
-} from "./phone-utils.js?v=2026.10.26.135";
-import { initStorage, resolvePhotoUrl, uploadFile, uploadDataUrl, setStorageAuth, installStoredMediaHydrator } from "./storage.js?v=2026.10.26.135";
+} from "./phone-utils.js?v=2026.10.26.136";
+import { initStorage, resolvePhotoUrl, uploadFile, uploadDataUrl, setStorageAuth, installStoredMediaHydrator } from "./storage.js?v=2026.10.26.136";
 import {
     ensureReferralCode, processReferral, claimPendingReferralRewards,
     getMyReferrals, resolveReferralCodeInput, getPendingReferralCode,
     storeReferralFromURL, showReferralInviteModal, clearPendingReferralCode,
     creditReferralOnFirstTrip, creditReferralSignupBonus, normalizeReferralCode
-} from "./referrals.js?v=2026.10.26.135";
+} from "./referrals.js?v=2026.10.26.136";
 import {
     getZoneConfig, getDefaultZoneId, setActiveServiceZone, initServiceZoneUI, toggleServiceZonePanel, updateServiceZoneSummary,
     resolveServiceZone, tripMatchesZone, tripVisibleToDriver, tripSameCity, getTripCityId,
@@ -41,13 +41,13 @@ import {
     getDepartmentForZone, sameDepartment,
     haversineKm, detectAndSetCityFromGPS,
     setRuntimeCustomZones, normalizeCustomZone, buildZoneSelectOptionsHtml, getRuntimeCustomZones
-} from "./zones.js?v=2026.10.26.135";
+} from "./zones.js?v=2026.10.26.136";
 import {
     initTripNotifications, requestTripNotificationPermission, getNotificationPermission,
     setAndroidNotificationPermissionCache,
     notifyChatMessage, notifyTripEvent, shouldNotifyInBackground, isNotificationSupported,
     triggerSuperFreightVibration, triggerSuperTripVibration
-} from "./trip-notifications.js?v=2026.10.26.135";
+} from "./trip-notifications.js?v=2026.10.26.136";
 window.getNotificationPermission = getNotificationPermission;
 import {
     installNotificationTonesApi,
@@ -69,10 +69,10 @@ import {
     stopPassengerWaitingLoop,
     playPassengerAcceptedTone,
     stopLoopingTone
-} from "./notification-tones.js?v=2026.10.26.135";
+} from "./notification-tones.js?v=2026.10.26.136";
 
 installNotificationTonesApi();
-import { syncStoreOrderAlert, markStoreOrderHandled, stopStoreOrderAlert, bindStoreOrderAudioUnlock } from "./store-order-alert.js?v=2026.10.26.135";
+import { syncStoreOrderAlert, markStoreOrderHandled, stopStoreOrderAlert, bindStoreOrderAudioUnlock } from "./store-order-alert.js?v=2026.10.26.136";
 bindStoreOrderAudioUnlock();
 
 try {
@@ -107,7 +107,7 @@ window.triggerSuperFreightVibration = triggerSuperFreightVibration;
 import {
     initPassengerAlertSettings, syncPassengerAlertSettingsVisibility,
     updatePassengerProximityAlerts, triggerPassengerArrivedAlert, resetPassengerAlertSession
-} from "./passenger-alerts.js?v=2026.10.26.135";
+} from "./passenger-alerts.js?v=2026.10.26.136";
 window.resetPassengerAlertSession = resetPassengerAlertSession;
 window.syncPassengerAlertSettingsVisibility = syncPassengerAlertSettingsVisibility;
 import {
@@ -116,22 +116,22 @@ import {
     isPassengerVerificationPendingReview, hasSubmittedPassengerVerification,
     canStaffApprovePassenger, isMinorProfile, promptPassengerVerificationIfNeeded,
     clearPassengerVerificationPromptDismissed
-} from "./passenger-verification.js?v=2026.10.26.135";
-import { pickPhotoFromCamera, pickPhotoFromGallery, pickPhotoWithSourceChoice, compressDataUrlFromFile } from "./camera-capture.js?v=2026.10.26.135";
-import { remindInstallIfNeeded, renderInstallReminderBanner, isPwaInstalled, isIOS, isIosStandalonePwa, canReceiveBackgroundWebPush, initIOSInstallBanner, showIOSInstallBannerIfNeeded, tryNativeInstall, canTriggerNativeInstall, hideInstallUiForNativeApp, showInstallGuide, isIosNonSafariBrowser } from "./pwa-install.js?v=2026.10.26.135";
-import { initAppUpdateCheck } from "./pwa-update.js?v=2026.10.26.135";
+} from "./passenger-verification.js?v=2026.10.26.136";
+import { pickPhotoFromCamera, pickPhotoFromGallery, pickPhotoWithSourceChoice, compressDataUrlFromFile } from "./camera-capture.js?v=2026.10.26.136";
+import { remindInstallIfNeeded, renderInstallReminderBanner, isPwaInstalled, isIOS, isIosStandalonePwa, canReceiveBackgroundWebPush, initIOSInstallBanner, showIOSInstallBannerIfNeeded, tryNativeInstall, canTriggerNativeInstall, hideInstallUiForNativeApp, showInstallGuide, isIosNonSafariBrowser } from "./pwa-install.js?v=2026.10.26.136";
+import { initAppUpdateCheck } from "./pwa-update.js?v=2026.10.26.136";
 
-import { initFcmPush, initAndroidFcmPush, isAndroidFcmConfigured, ensureAndroidTripWakePermissions, hasSavedWebPushToken, initClosedSessionPushReceiver, refreshAndroidNativePermission, openAndroidNotificationSettings, hasAndroidFcmToken, pingMyPushFromClient, bootWebPushServiceWorker, getThisDevicePushTarget, ensureAndroidPushToken, beginAndroidNotificationPermissionRequest, finishAndroidPermissionRequest, registerAndroidPushNow, prefetchAndroidFcmToken, getAndroidPushRegisterState, resetAndroidPushRegisterFailure, healThisDevicePushToken, verifyThisDevicePushOnServer, checkPushTripStillAvailable, isStalePushTripType, getAndroidPushDiagnostic } from "./fcm-push.js?v=2026.10.26.135";
+import { initFcmPush, initAndroidFcmPush, isAndroidFcmConfigured, ensureAndroidTripWakePermissions, hasSavedWebPushToken, initClosedSessionPushReceiver, refreshAndroidNativePermission, openAndroidNotificationSettings, hasAndroidFcmToken, pingMyPushFromClient, bootWebPushServiceWorker, getThisDevicePushTarget, ensureAndroidPushToken, beginAndroidNotificationPermissionRequest, finishAndroidPermissionRequest, registerAndroidPushNow, prefetchAndroidFcmToken, getAndroidPushRegisterState, resetAndroidPushRegisterFailure, healThisDevicePushToken, verifyThisDevicePushOnServer, checkPushTripStillAvailable, isStalePushTripType, getAndroidPushDiagnostic } from "./fcm-push.js?v=2026.10.26.136";
 import {
     initCrashReporting, showSuggestionModal, showBugReportModal,
     isAppFeedbackAlert, renderAppFeedbackCard
-} from "./feedback.js?v=2026.10.26.135";
+} from "./feedback.js?v=2026.10.26.136";
 import {
     buildUserGreeting, isBirthdayToday, canUseBirthdayFreeTrip,
     isDriverBirthdayNoCommission, getBirthdayCelebrationMessage, getHondurasHoliday,
     getBirthdayBannerDetail, getFirstName, getGenderedBirthdayWord, getHondurasDateParts,
     getClientTripHeadline, getHonduranCompanionTerm
-} from "./greetings.js?v=2026.10.26.135";
+} from "./greetings.js?v=2026.10.26.136";
 import {
     normalizeServiceType, getServiceMeta, calculateServiceFare, calculateFreightFare, formatFreightFareBreakdown,
     driverCanServeTrip, driverTripMismatchMessage,
@@ -149,11 +149,11 @@ import {
     getDisabledServiceTypesForCity, normalizeDisabledServicesByCity, countCitiesWithDisabledServices,
     isMalePassengerMotoRideBlocked, firstAllowedPassengerTripType, DECRETO_91_2012_MSG,
     SERVICE_RATE_IDS, SERVICE_RATE_LABELS
-} from "./service-types.js?v=2026.10.26.135";
+} from "./service-types.js?v=2026.10.26.136";
 import {
     rideCategoryLabel, categoryAvailability, rideCategoryPresenceFields, RIDE_CATEGORY_IDS,
     registeredCardFlags, rideCardIsOff, firstSelectableCard, RIDE_CARD_IDS
-} from "./ride-category-offer.js?v=2026.10.26.135";
+} from "./ride-category-offer.js?v=2026.10.26.136";
 import {
     bookingPrimaryAction,
     serviceStepCopy,
@@ -163,8 +163,8 @@ import {
     shouldQuoteRouteNow,
     scrollDeltaToReveal,
 } from "./booking-primary-action.mjs?v=2026.10.26.104";
-import { extraStopsSurcharge } from "./extra-stops-fare.js?v=2026.10.26.135";
-import { isStoreOrderTrip, isDeliveryTrip, getDeliveryStoreName, getDeliveryRecipientName, getDeliveryStageMeta, getDeliveryChatMessages, getDefaultDeliveryChatChannel, buildDeliveryDualChatTabsHtml, storeOfferBadgesHtml, storeCollectHtml, storeAcceptedPanelHtml, openCancelConfirmModal, STORE_TRIP_CSS, isZoneBillingTrip } from "./store-trip-ui.js?v=2026.10.26.135";
+import { extraStopsSurcharge } from "./extra-stops-fare.js?v=2026.10.26.136";
+import { isStoreOrderTrip, isDeliveryTrip, getDeliveryStoreName, getDeliveryRecipientName, getDeliveryStageMeta, getDeliveryChatMessages, getDefaultDeliveryChatChannel, buildDeliveryDualChatTabsHtml, storeOfferBadgesHtml, storeCollectHtml, storeAcceptedPanelHtml, openCancelConfirmModal, STORE_TRIP_CSS, isZoneBillingTrip } from "./store-trip-ui.js?v=2026.10.26.136";
 window.openCancelConfirmModal = openCancelConfirmModal;
 window.isStoreOrderTrip = isStoreOrderTrip;
 window.isDeliveryTrip = isDeliveryTrip;
@@ -189,23 +189,23 @@ import {
     planNextStoreDeliveryOffer,
     storeExclusiveTurnBadgeHtml,
     usesTimedExclusiveOffer
-} from "./store-delivery-rotation.js?v=2026.10.26.135";
+} from "./store-delivery-rotation.js?v=2026.10.26.136";
 window.isStoreDeliveryTrip = isStoreDeliveryTrip;
 window.rankDriversForStoreDelivery = rankDriversForStoreDelivery;
 window.planNextStoreDeliveryOffer = planNextStoreDeliveryOffer;
 window.isStoreOfferExclusiveActive = isStoreOfferExclusiveActive;
 window.getStoreOfferRemainingSec = getStoreOfferRemainingSec;
 window.storeExclusiveTurnBadgeHtml = storeExclusiveTurnBadgeHtml;
-import { tripCommissionInfo, commissionBreakdownHtml, commissionLineText, hasServerCommission, TRIP_COMMISSION_CSS } from "./trip-commission-view.js?v=2026.10.26.135";
+import { tripCommissionInfo, commissionBreakdownHtml, commissionLineText, hasServerCommission, TRIP_COMMISSION_CSS } from "./trip-commission-view.js?v=2026.10.26.136";
 import {
     resolveServiceAvailability, countOnlineByVehicle, normalizeAvailabilityConfig, getServiceCustomMessage,
     unavailableMessage, AVAIL_SERVICES
-} from "./service-availability.js?v=2026.10.26.135";
-import * as HrAvail from "./service-availability.js?v=2026.10.26.135";
+} from "./service-availability.js?v=2026.10.26.136";
+import * as HrAvail from "./service-availability.js?v=2026.10.26.136";
 import {
     tripWaitChipHtml, sortDriverOffers, isLongWaitPriority, learnClockFromTripSnap,
     injectWaitChipCss, startWaitTicker
-} from "./trip-wait.js?v=2026.10.26.135";
+} from "./trip-wait.js?v=2026.10.26.136";
 import {
     scheduledForMs as schedUiMs,
     formatClock as schedFormatClock,
@@ -227,12 +227,12 @@ import {
     companionVisibility as schedCompanionVisibility,
     isLocking as schedIsLocking,
     ANDROID_NAV as SCHED_ANDROID_NAV
-} from "./scheduled-trip-driver-ui.js?v=2026.10.26.135";
+} from "./scheduled-trip-driver-ui.js?v=2026.10.26.136";
 import {
     isWaitingScheduledTrip,
     pickWaitingScheduledTrip,
     WAITING_LOCK_TOAST
-} from "./scheduled-trip-client-lock.js?v=2026.10.26.135";
+} from "./scheduled-trip-client-lock.js?v=2026.10.26.136";
 import "./passenger-waiting-lock.js?v=2026.10.26.104";
 try { injectWaitChipCss(); startWaitTicker(); } catch (_) {}
 try {
@@ -250,55 +250,55 @@ import {
     applyActiveVehicleToProfile, enrichDriverForVerificationDisplay, buildDriverApprovalFields,
     removeVehicleById, vehicleDupKey, buildVehicleLabel, driverHasPendingVehicleVerification,
     buildDriverVehicleUpdateFields
-} from "./driver-vehicles-v2.js?v=2026.10.26.135";
-import { comfortReviewHtml, normalizeCutoffs } from "./vehicle-categories.js?v=2026.10.26.135";
+} from "./driver-vehicles-v2.js?v=2026.10.26.136";
+import { comfortReviewHtml, normalizeCutoffs } from "./vehicle-categories.js?v=2026.10.26.136";
 import {
     openDriverVehicleWizard, closeDriverVehicleWizard, maybeShowVehicleUpdateNotice,
     renderRideCutoffAdmin, readRideCutoffForm, ensureCss as ensureVehicleWizardCss,
     buildApprovedComfortPatch
-} from "./driver-vehicle-wizard.js?v=2026.10.26.135";
+} from "./driver-vehicle-wizard.js?v=2026.10.26.136";
 import {
     applyFixedRouteFareToPrice, getFixedFaresConfig, setFixedFaresConfig,
     normalizeFixedFaresConfig, normalizePlace, normalizeRoute,
     makePlaceId, makeRouteId, DEFAULT_FIXED_FARES_CONFIG, getComayaguaMinFare
-} from "./route-fixed-fares.js?v=2026.10.26.135";
+} from "./route-fixed-fares.js?v=2026.10.26.136";
 import {
     setCommissionFreeDayConfig, getCommissionFreeDayConfig, normalizeCommissionFreeDayConfig,
     isCommissionFreeDayActive, getCommissionFreeDayStatusText, getRotatingFreeWeekdayLabel,
     getNextWeekFreeWeekdayLabel, isCityInCommissionFreeDayProgram, resolveZoneIdForCommission,
     getDriverFreeWeekdayLabel, getDriverNextWeekFreeWeekdayLabel, isDriverFreeCommissionDayToday,
     resolveDriverIdForCommission
-} from "./commission-free-day.js?v=2026.10.26.135";
+} from "./commission-free-day.js?v=2026.10.26.136";
 import {
     analyzeTrafficFromRoute, buildRouteConditions, getRouteConditions,
     formatConditionsSummary, formatConditionsNote, getAdjustedDurationMinutes
-} from "./route-conditions.js?v=2026.10.26.135";
-import { initTheme, toggleTheme } from "./theme.js?v=2026.10.26.135";
-import { initRoleMenu, onRoleProfileReady, getTrustedStaffRole } from "./role-menu.js?v=2026.10.26.135";
-import { openAccountDeletion, openPrivacyAndAccount } from "./account-deletion-ui.js?v=2026.10.26.135";
-import { showLocationDisclosure, hasLocationDisclosure } from "./location-disclosure.js?v=2026.10.26.135";
-import { formatLempiras } from "./money-format.js?v=2026.10.26.135";
-import { displayPersonName } from "./display-name.js?v=2026.10.26.135";
+} from "./route-conditions.js?v=2026.10.26.136";
+import { initTheme, toggleTheme } from "./theme.js?v=2026.10.26.136";
+import { initRoleMenu, onRoleProfileReady, getTrustedStaffRole } from "./role-menu.js?v=2026.10.26.136";
+import { openAccountDeletion, openPrivacyAndAccount } from "./account-deletion-ui.js?v=2026.10.26.136";
+import { showLocationDisclosure, hasLocationDisclosure } from "./location-disclosure.js?v=2026.10.26.136";
+import { formatLempiras } from "./money-format.js?v=2026.10.26.136";
+import { displayPersonName } from "./display-name.js?v=2026.10.26.136";
 import {
     startDemandHeatmapListener, stopDemandHeatmapListener, refreshDemandHeatmapFromCache
-} from "./demand-heatmap.js?v=2026.10.26.135";
+} from "./demand-heatmap.js?v=2026.10.26.136";
 import {
     startOpsFleetMapListener, stopOpsFleetMapListener, refreshOpsFleetMapFromCache,
     pruneGhostFleetMarkers, mergeFleetFromApprovedDrivers,
     getFleetActiveTripForDriver, removeFleetDriverMarker
-} from "./ops-fleet-map.js?v=2026.10.26.135";
+} from "./ops-fleet-map.js?v=2026.10.26.136";
 import {
     syncLiveTripKeepalive,
     registerLiveTripGpsPulse,
-} from "./live-trip-keepalive.js?v=2026.10.26.135";
-import { isCapacitorNative, isCapacitorAndroid, markCapacitorBodyClasses } from "./capacitor-native.js?v=2026.10.26.135";
+} from "./live-trip-keepalive.js?v=2026.10.26.136";
+import { isCapacitorNative, isCapacitorAndroid, markCapacitorBodyClasses } from "./capacitor-native.js?v=2026.10.26.136";
 import {
     saveUserLogin, clearDriverLogin, loadDriverLogin,
     markSkipDriverAutoLogin, shouldSkipDriverAutoLogin, restoreDriverLoginForm,
     markKeepSession, clearKeepSession, shouldKeepSession,
     markDriverWantedOnline, clearDriverWantedOnline, shouldResumeDriverOnline,
     driverOnlinePreferenceUnset
-} from "./driver-session.js?v=2026.10.26.135";
+} from "./driver-session.js?v=2026.10.26.136";
 import {
     startAndroidSessionKeepalive,
     stopAndroidSessionKeepalive,
@@ -307,7 +307,7 @@ import {
     syncAndroidLiveTripKeepalive,
     bindSessionKeepaliveResume,
     showDriverBackgroundModeModal,
-} from "./session-keepalive.js?v=2026.10.26.135";
+} from "./session-keepalive.js?v=2026.10.26.136";
 
 
 // —— Boot splash: quitar lo antes posible (si un init falla, la UI no debe quedarse colgada)
@@ -397,32 +397,32 @@ const startOpsMapListeners = () => {
     );
     startOpsFleetMapListener(db, appId);
 };
-import { initSozinCopyright, getSozinCopyrightHtml, SOZIN_OWNER, SOZIN_COPYRIGHT_LINE } from "./brand.js?v=2026.10.26.135";
+import { initSozinCopyright, getSozinCopyrightHtml, SOZIN_OWNER, SOZIN_COPYRIGHT_LINE } from "./brand.js?v=2026.10.26.136";
 import {
     getAuthHeroHtml, getAuthCardShell, syncAuthHeroLogos, applyAuthRoleUi
-} from "./auth-ui.js?v=2026.10.26.135";
+} from "./auth-ui.js?v=2026.10.26.136";
 import {
     validateRegistrationAge, isClientTripEligible, isDriverOperationEligible,
     calculateAge, normalizeBirthDate
-} from "./age-verification.js?v=2026.10.26.135";
-import { createVerificationAlert } from "./verification-alerts.js?v=2026.10.26.135";
+} from "./age-verification.js?v=2026.10.26.136";
+import { createVerificationAlert } from "./verification-alerts.js?v=2026.10.26.136";
 import {
     DELIVERY_CATEGORIES, buildTripOptionsFromUI, validateTripOptions,
     formatDriverEtaMessage, getDeliverySlaText, getFavoriteKeys, getFavoriteLabels,
     initTripScheduleUI, updateTripScheduleLabels, setTripScheduleMode,
     getScheduleServiceCopy,
-} from "./trip-experience.js?v=2026.10.26.135";
-import { mountDeliveryWizard, resetDeliveryWizard } from "./delivery-wizard.js?v=2026.10.26.135";
-import { planCancellationNotice } from "./cancel-notice.js?v=2026.10.26.135";
+} from "./trip-experience.js?v=2026.10.26.136";
+import { mountDeliveryWizard, resetDeliveryWizard } from "./delivery-wizard.js?v=2026.10.26.136";
+import { planCancellationNotice } from "./cancel-notice.js?v=2026.10.26.136";
 import {
     getSupportWhatsAppUrl, createSupportTicket, createQuickWeirdReport,
     fetchOpenSupportTickets, resolveSupportTicket,
-} from "./support-tickets.js?v=2026.10.26.135";
-import { initPromotions, getBestClaimedPromoForTrip, resetPromoStripSessionDismiss } from "./promotions.js?v=2026.10.26.135";
+} from "./support-tickets.js?v=2026.10.26.136";
+import { initPromotions, getBestClaimedPromoForTrip, resetPromoStripSessionDismiss } from "./promotions.js?v=2026.10.26.136";
 
-import { initPassengerHome, syncPassengerHomeForRole, showPassengerHomeMenu } from "./passenger-home.js?v=2026.10.26.135";
-import { showDriverSleepGuide, maybeRemindDriverSleepGuide } from "./driver-sleep-guide.js?v=2026.10.26.135";
-import { openGuestForm, guestCreate, claimGuestRequests, getGuestContact } from "./guest-checkout.js?v=2026.10.26.135";
+import { initPassengerHome, syncPassengerHomeForRole, showPassengerHomeMenu } from "./passenger-home.js?v=2026.10.26.136";
+import { showDriverSleepGuide, maybeRemindDriverSleepGuide } from "./driver-sleep-guide.js?v=2026.10.26.136";
+import { openGuestForm, guestCreate, claimGuestRequests, getGuestContact } from "./guest-checkout.js?v=2026.10.26.136";
 
 // ==================== CONFIRMACIÓN IN-APP (reemplaza window.confirm nativo) ====================
 // En el APK (Android WebView) el confirm() nativo bloquea el hilo JS y a veces se queda pegado.
@@ -4493,10 +4493,8 @@ if (document.readyState === 'loading') {
                         window.placeDestinationMarker?.({ lat: data.destinationLat, lng: data.destinationLng }, 'Destino');
                     }
                     window.selectDriverOfferForPreview?.(tripId, data);
-                    // Navegación principal dentro de la app (Google Maps queda como botón opcional)
-                    await window.navigateDriverRouteInApp?.({ silent: true });
                 } catch (_) {}
-                window.showToast?.('Viaje programado iniciado. Ruta en el mapa · podés abrir Google Maps si querés.', 'success');
+                window.showToast?.('Viaje programado iniciado. Para navegar, elegí Google Maps o Waze.', 'success');
             } catch (e) {
                 console.error('startScheduledTripNow:', e);
                 window.showToast?.(e?.message || 'No se pudo iniciar el viaje programado.');
@@ -8215,15 +8213,10 @@ if (document.readyState === 'loading') {
                 else if (action === 'verify-pin') window.verifyPin?.();
                 else if (action === 'skip-pin') window.driverSkipPinAndStart?.();
                 else if (action === 'driver-nav-inapp') {
-                    window.navigateDriverRouteInApp?.();
-                    // Por si la primera traza falló (GPS/API), recuperar sin recargar
-                    setTimeout(() => {
-                        if (!window.hasActiveDriverNavRoute?.()) {
-                            window.recoverDriverNavRoute?.({ force: true });
-                        }
-                    }, 1800);
+                    /* La navegación dentro de la app ya no se ofrece. */
                 }
                 else if (action === 'driver-route') await window.openDriverRouteInGoogleMaps?.();
+                else if (action === 'driver-waze') await window.openDriverRouteInWaze?.();
                 else if (action === 'client-nav-inapp') await window.navigatePassengerRouteInApp?.();
                 else if (action === 'client-route-gmaps') await window.openPassengerTripRouteInGoogleMaps?.();
                 else if (action === 'copy-pin') window.copyClientTripPin?.();
@@ -31175,51 +31168,9 @@ window.saveProfileChanges = async () => {
                 }
                 // Si el viaje activo cambió a otro id, no navegar
                 if (activeTrip?.id && activeTrip.id !== trip.id) return;
-                window.driverNavMode = true;
-                document.body.classList.add('is-navigating', 'driver-nav-mode', 'trip-active');
-                document.body.classList.remove('driver-trip-dest-phase');
-                // Siempre empezar centrado (como Google Maps al iniciar ruta)
-                try { window.resumeDriverNavCameraFollow?.(); } catch (_) {}
-                window.autoCenter = true;
-                window._driverMapFreeLook = false;
-                document.body.classList.remove('map-free-look');
-                window.enterDriverNavMode?.();
-                window.minimizeDriverPanelForNav?.({ force: true });
-                window.enableDriverMapFreeGestures?.();
-                window.startDriverCompassTracking?.().catch?.(() => {});
-                window.syncDriverPanelNavVisibility?.();
                 window.updateNavigation?.(target, true);
                 window.ensureDriverNavRouteVisible?.();
-                setTimeout(() => {
-                    if (!window.hasActiveDriverNavRoute?.()) {
-                        window.recoverDriverNavRoute?.({ force: true, silent: true });
-                    }
-                    window.syncDriverPanelNavVisibility?.();
-                    if (window.currentDriverPos) {
-                        try {
-                            window.applyDriverNavCamera?.(
-                                window.currentDriverPos,
-                                window.currentDriverHeading || window.getDriverCompassHeading?.() || 0,
-                                true
-                            );
-                        } catch (_) {}
-                    }
-                }, 2000);
-                const snapCenter = () => {
-                    try { window.recenterDriverNav?.(); } catch (_) {
-                        if (window.currentDriverPos) {
-                            window.applyDriverNavCamera?.(
-                                window.currentDriverPos,
-                                window.currentDriverHeading || 0,
-                                true
-                            );
-                        }
-                    }
-                    window.syncDriverPanelNavVisibility?.();
-                };
-                snapCenter();
-                setTimeout(snapCenter, 400);
-                setTimeout(snapCenter, 1000);
+                window.syncDriverPanelNavVisibility?.();
             }).catch((e) => {
                 console.warn('startDriverPickupNavigation:', e);
             });
@@ -31429,26 +31380,8 @@ window.saveProfileChanges = async () => {
     const DRIFT_DEG = 0.0025;
 
     if (isDriverNav) {
-        window.driverNavMode = true;
-        document.body.classList.add('is-navigating', 'driver-nav-mode');
-        // Navegación: auto-min solo al entrar; si maximizó, se queda abierto
-        window.enterDriverNavMode?.();
-        if (!window._driverNavPanelAutoMinDone && !window._driverNavUserKeptOpen) {
-            window._driverNavPanelAutoMinDone = true;
-            window.minimizeDriverPanelForNav?.();
-        }
         window.syncDriverPanelNavVisibility?.();
         window.hideCenterMapFab?.();
-        // Tráfico: en APK no se auto-enciende (pesa demasiado en el WebView)
-        try {
-            if (window.trafficLayer && window.gMap && !window.isTrafficVisible && !window.hrUseLiteMaps?.()) {
-                window.trafficLayer.setMap(window.gMap);
-                window.isTrafficVisible = true;
-                document.getElementById('fab-traffic')?.classList.add('active');
-            }
-        } catch (_) {}
-        window.syncNavVoiceToggleUi?.();
-        window.syncNavVoicePickerUi?.();
     }
 
     const renderRoute = async (forceRecompute = false) => {
@@ -31674,31 +31607,11 @@ window.saveProfileChanges = async () => {
             }
 
             if (isDriverNav) {
-                document.body.classList.add('is-navigating', 'driver-nav-mode');
-                window.driverNavMode = true;
-                // No re-minimizar en cada refresh; minimizeDriverPanelForNav respeta preferencia
-                if (!window._driverNavPanelAutoMinDone && !window._driverNavUserKeptOpen) {
-                    window._driverNavPanelAutoMinDone = true;
-                    window.minimizeDriverPanelForNav?.();
-                }
                 window.syncDriverPanelNavVisibility?.();
-
                 const activeV = getActiveVehicle(window.userProfile);
                 window.updateDriverMarker?.(currentUser?.uid, pos.lat, pos.lng, true, {
                     vehicleType: activeV?.type || getActiveVehicleType(window.userProfile) || 'auto'
                 });
-
-                // Cámara estilo Maps (tilt + heading) + voz + tarjeta de giro
-                if (route) {
-                    window.updateDriverNavTurnCard?.(route, pos);
-                    const heading = window.computeHeadingOnPath?.(
-                        window.currentRouteFullPath || route.path,
-                        pos
-                    );
-                    window.applyDriverNavCamera?.(pos, heading, needsFullRoute && !firstFitDone);
-                    if (needsFullRoute && !firstFitDone) firstFitDone = true;
-                }
-
                 window.syncNavigationMapFabs?.();
             } else {
                 if (route && typeof window.placeDestinationMarker === 'function') {
@@ -31710,10 +31623,9 @@ window.saveProfileChanges = async () => {
                         }
                     }
                 }
-                setElementDisplay('nav-hud-top', 'flex');
+                setElementDisplay('nav-hud-top', 'none');
                 const hudB = document.getElementById('nav-hud-bottom');
                 if (hudB) hudB.style.display = 'none';
-                document.body.classList.add('is-navigating');
                 window.hideCenterMapFab?.();
                 window.syncNavigationMapFabs?.();
             }
@@ -36701,18 +36613,21 @@ function handleFirestoreError(e, fallbackMsg = 'Ocurrió un error. Intenta de nu
             return bag;
         }
 
-        function openScheduledPickupMaps(trip) {
-            if (!trip) return;
-            const lat = Number(trip.originLat);
-            const lng = Number(trip.originLng);
-            const dest = Number.isFinite(lat) && Number.isFinite(lng)
-                ? `${lat},${lng}`
-                : encodeURIComponent(String(trip.origin || '').trim());
-            if (!dest) {
-                window.showToast?.('No hay punto de recogida para abrir en el mapa.', 'warning');
+        function openScheduledPickupMaps(trip, which) {
+            const lat = Number(trip?.originLat);
+            const lng = Number(trip?.originLng);
+            const ok = Number.isFinite(lat) && Number.isFinite(lng)
+                && !(Math.abs(lat) < 0.00001 && Math.abs(lng) < 0.00001)
+                && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180;
+            if (!trip || !ok) {
+                window.showToast?.('Este viaje no tiene coordenadas para abrir el mapa.', 'warning');
                 return;
             }
-            window.open(`https://www.google.com/maps/dir/?api=1&destination=${dest}&travelmode=driving`, '_blank', 'noopener');
+            const waze = which === 'waze';
+            const url = waze
+                ? `https://waze.com/ul?ll=${lat},${lng}&navigate=yes`
+                : `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}&travelmode=driving`;
+            window.openGoogleMapsDirectionsUrl?.(url, waze ? { androidPackage: 'com.waze' } : undefined);
         }
 
         function placeScheduledCompanion() {
@@ -36743,12 +36658,18 @@ function handleFirestoreError(e, fallbackMsg = 'Ocurrió un error. Intenta de nu
             root.addEventListener('click', (e) => {
                 const go = e.target.closest('[data-scheduled-go]');
                 const maps = e.target.closest('[data-scheduled-maps]');
-                if (!go && !maps) return;
+                const waze = e.target.closest('[data-scheduled-waze]');
+                if (!go && !maps && !waze) return;
                 e.preventDefault();
                 const surface = window._hrSchedSurface;
                 const trip = surface?.subject || window.currentActiveTripData;
+                if (waze) {
+                    if (surface?.mode === 'warning') openScheduledPickupMaps(trip, 'waze');
+                    else window.openDriverRouteInWaze?.();
+                    return;
+                }
                 if (maps) {
-                    if (surface?.mode === 'warning') openScheduledPickupMaps(trip);
+                    if (surface?.mode === 'warning') openScheduledPickupMaps(trip, 'google');
                     else window.openDriverRouteInGoogleMaps?.();
                     return;
                 }
@@ -36763,7 +36684,6 @@ function handleFirestoreError(e, fallbackMsg = 'Ocurrió un error. Intenta de nu
                     return;
                 }
                 window.presentTripAcceptedUi?.(trip, { role: 'driver', skipScheduledTakeover: true, silentToast: true });
-                window.navigateDriverRouteInApp?.({ silent: true });
             });
         }
 
@@ -36957,11 +36877,11 @@ function handleFirestoreError(e, fallbackMsg = 'Ocurrió un error. Intenta de nu
                             class="hr-sched-btn hr-sched-btn--go trip-touch-btn">
                             <i class="fas fa-play"></i> Iniciar ya
                         </button>
-                        <button type="button" id="btn-scheduled-nav-map" class="hr-sched-btn hr-sched-btn--sec trip-touch-btn">
-                            <i class="fas fa-location-arrow"></i> Ver ruta en el mapa
-                        </button>
                         <button type="button" id="btn-scheduled-gmaps" class="hr-sched-btn hr-sched-btn--sec trip-touch-btn">
-                            <i class="fab fa-google"></i> Abrir en Google Maps
+                            <i class="fab fa-google"></i> Google Maps
+                        </button>
+                        <button type="button" id="btn-scheduled-waze" class="hr-sched-btn hr-sched-btn--sec trip-touch-btn">
+                            <i class="fas fa-location-arrow"></i> Waze
                         </button>`;
                     const startBtn = actionsEl.querySelector('#btn-start-scheduled-now');
                     startBtn?.addEventListener('click', (e) => {
@@ -36969,13 +36889,13 @@ function handleFirestoreError(e, fallbackMsg = 'Ocurrió un error. Intenta de nu
                         e.stopPropagation();
                         window.startScheduledTripNow?.(data.id, startBtn);
                     });
-                    actionsEl.querySelector('#btn-scheduled-nav-map')?.addEventListener('click', (e) => {
-                        e.preventDefault();
-                        window.navigateDriverRouteInApp?.();
-                    });
                     actionsEl.querySelector('#btn-scheduled-gmaps')?.addEventListener('click', (e) => {
                         e.preventDefault();
                         window.openDriverRouteInGoogleMaps?.();
+                    });
+                    actionsEl.querySelector('#btn-scheduled-waze')?.addEventListener('click', (e) => {
+                        e.preventDefault();
+                        window.openDriverRouteInWaze?.();
                     });
                 }
                 // Preview de ruta al origen (sin exigir accepted)
@@ -40064,18 +39984,12 @@ window.saveSimplePassengerProfile = async () => {
                 window.ensureDriverNavRouteVisible?.();
                 window.syncDriverDestinationArrivalUi?.(window.currentDriverPos);
 
-                // Por defecto navegar en la app; Google Maps solo si se pide
                 if (opts.openMaps === true) {
-                    await window.openTripRouteInGoogleMaps?.(trip, {
-                        navMode: 'full',
-                        useDriverPosition: true
-                    });
-                } else {
-                    await window.navigateDriverRouteInApp?.({ silent: true });
+                    await window.openDriverRouteInGoogleMaps?.();
                 }
 
                 window.showToast?.(
-                    'Ruta actualizada en el mapa. También podés abrirla en Google Maps.',
+                    'Ruta actualizada. Para navegar, elegí Google Maps o Waze.',
                     'success'
                 );
             } catch (e) {

@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-    <meta name="hr-app-version" content="2026.10.26.135">
+    <meta name="hr-app-version" content="2026.10.26.136">
     <meta name="theme-color" content="#2563eb">
     <meta name="facebook-domain-verification" content="1yy0yvtpcr1oc0cbveoew4cn80qx64" />
     <script>
@@ -114,22 +114,35 @@
     <title>HonduRaite — Empresa SOZIN</title>
     
     <!-- Frameworks Externos -->
-    <link rel="stylesheet" href="css/tailwind.css?v=2026.10.26.135">
+    <link rel="stylesheet" href="css/tailwind.css?v=2026.10.26.136">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700;900&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
-    <link rel="stylesheet" href="css/app.css?v=2026.10.26.135">
-    <link rel="stylesheet" id="hr-vehicle-wizard-css" href="css/vehicle-wizard.css?v=2026.10.26.135">
+    <link rel="stylesheet" href="css/app.css?v=2026.10.26.136">
+    <link rel="stylesheet" id="hr-vehicle-wizard-css" href="css/vehicle-wizard.css?v=2026.10.26.136">
     <link rel="stylesheet" href="css/busqueda-f.css?v=2026.10.26.59">
     <link rel="stylesheet" href="css/pedido-doble.css?v=2026.10.26.59">
-    <link rel="stylesheet" href="css/role-menu.css?v=2026.10.26.135">
-    <link rel="stylesheet" href="css/qa-play.css?v=2026.10.26.135">
+    <link rel="stylesheet" href="css/role-menu.css?v=2026.10.26.136">
+    <link rel="stylesheet" href="css/qa-play.css?v=2026.10.26.136">
     <script>
         window.initMap = window.initMap || function () { window.__mapsInitQueued = true; };
         window.ensureMapsLoaded = function () {
             if (window.__mapsLoadPromise) return window.__mapsLoadPromise;
             window.__mapsLoadPromise = new Promise(function (resolve) {
+                function mapProvider() {
+                    var cfg = window.APP_CONFIG || {};
+                    if (cfg.mapProvider == null || cfg.mapProvider === '') return 'osm';
+                    return String(cfg.mapProvider).toLowerCase() === 'google' ? 'google' : 'osm';
+                }
+                function loadMapsInit(done) {
+                    if (window.__mapsInitJsLoaded) { done(); return; }
+                    var s1 = document.createElement('script');
+                    s1.src = 'js/maps-init.js?v=' + (window.__HR_BUILD_VERSION__ || '');
+                    s1.onload = function () { window.__mapsInitJsLoaded = true; done(); };
+                    s1.onerror = function () { resolve(); };
+                    document.head.appendChild(s1);
+                }
                 function injectGoogle() {
-                    if (window.google && window.google.maps) {
+                    if (window.google && window.google.maps && !window.hrOsmActive) {
                         try { window.initMap(); } catch (e) {}
                         resolve();
                         return;
@@ -139,7 +152,6 @@
                     var s2 = document.createElement('script');
                     s2.src = 'https://maps.googleapis.com/maps/api/js?key=' + encodeURIComponent(key)
                         + '&libraries=places,marker,routes&callback=initMap&loading=async'
-                        // Textos del mapa en español (antes salían en el idioma del navegador, p. ej. inglés)
                         + '&language=es&region=HN';
                     s2.async = true;
                     s2.crossOrigin = 'anonymous';
@@ -148,7 +160,7 @@
                     var n = 0;
                     var t = setInterval(function () {
                         n += 1;
-                        if (window.gMap || window.mapLoaded || (window.google && window.google.maps)) {
+                        if (window.gMap || window.mapLoaded || (window.google && window.google.maps && !window.hrOsmActive)) {
                             clearInterval(t);
                             resolve();
                         } else if (n > 80) {
@@ -157,20 +169,47 @@
                         }
                     }, 250);
                 }
-                if (window.__mapsInitJsLoaded) {
-                    injectGoogle();
+                function injectOsm() {
+                    if (!document.getElementById('hr-maplibre-css')) {
+                        var css = document.createElement('link');
+                        css.id = 'hr-maplibre-css';
+                        css.rel = 'stylesheet';
+                        css.href = 'https://unpkg.com/maplibre-gl@5.6.1/dist/maplibre-gl.css';
+                        document.head.appendChild(css);
+                    }
+                    var ready = window.maplibregl
+                        ? Promise.resolve()
+                        : new Promise(function (res, rej) {
+                            var s = document.createElement('script');
+                            s.src = 'https://unpkg.com/maplibre-gl@5.6.1/dist/maplibre-gl.js';
+                            s.async = true;
+                            s.onload = res;
+                            s.onerror = rej;
+                            document.head.appendChild(s);
+                        });
+                    ready.then(function () {
+                        return import('./js/osm-google-shim.js?v=' + (window.__HR_BUILD_VERSION__ || ''));
+                    }).then(function () {
+                        loadMapsInit(function () {
+                            try { window.initMap(); } catch (e) {}
+                            resolve();
+                        });
+                    }).catch(function () {
+                        window.__mapsLoadError = true;
+                        resolve();
+                    });
+                }
+                if (mapProvider() === 'google') {
+                    if (window.__mapsInitJsLoaded) injectGoogle();
+                    else loadMapsInit(injectGoogle);
                     return;
                 }
-                var s1 = document.createElement('script');
-                s1.src = 'js/maps-init.js?v=' + (window.__HR_BUILD_VERSION__ || '');
-                s1.onload = function () { window.__mapsInitJsLoaded = true; injectGoogle(); };
-                s1.onerror = function () { resolve(); };
-                document.head.appendChild(s1);
+                injectOsm();
             });
             return window.__mapsLoadPromise;
         };
     </script>
-    <script type="module" src="js/auth-boot.js?v=2026.10.26.135"></script>
+    <script type="module" src="js/auth-boot.js?v=2026.10.26.136"></script>
     <script defer src="js/busqueda-f.js?v=2026.10.26.59"></script>
     <script type="module" src="js/pedido-doble.js?v=2026.10.26.59"></script>
     <script type="module" src="js/user-city.js?v=2026.10.26.59"></script>
@@ -490,10 +529,10 @@
         }, 4500);
     </script>
     <script>
-        window.__HR_BUILD_VERSION__ = '2026.10.26.135';
+        window.__HR_BUILD_VERSION__ = '2026.10.26.136';
         (function () {
             try {
-                var build = '2026.10.26.135';
+                var build = '2026.10.26.136';
                 function showEarlyUpdateBanner(remote) {
                     if (document.getElementById('hr-early-update')) return;
                     var el = document.createElement('div');
@@ -3014,20 +3053,19 @@
                         <div id="driver-active-cta" class="driver-active-cta space-y-2">
                             <div id="driver-route-hero" class="hidden driver-route-hero driver-gmaps-route-wrap">
                                 <p id="driver-trip-accepted-kicker" class="driver-route-hero-kicker hidden"><i class="fas fa-check-circle"></i> ¡Viaje aceptado!</p>
-                                <button type="button" data-trip-action="driver-nav-inapp" id="driver-target-address" class="driver-route-hero-btn driver-active-primary-btn driver-inapp-nav-btn trip-touch-btn w-full" aria-label="Navegar">
-                                    <div class="flex items-center justify-center gap-3 pointer-events-none">
-                                        <span class="driver-gmaps-route-icon driver-inapp-nav-icon" aria-hidden="true"><i class="fas fa-location-arrow"></i></span>
-                                        <div class="text-left flex-1 min-w-0">
-                                            <p class="driver-route-hero-label">IR AHORA</p>
-                                            <p id="driver-pickup-display" class="driver-route-hero-addr driver-gmaps-route-addr">Cargando dirección…</p>
-                                        </div>
-                                    </div>
-                                </button>
-                                <div class="driver-uber-secondary-row">
-                                    <button type="button" data-trip-action="driver-route" id="driver-open-gmaps" class="driver-gmaps-secondary-btn trip-touch-btn" aria-label="Google Maps">
+                                <p class="driver-route-hero-label">IR AL PASAJERO</p>
+                                <p id="driver-pickup-display" class="driver-route-hero-addr driver-gmaps-route-addr">Cargando dirección…</p>
+                                <div class="driver-ext-nav-row">
+                                    <button type="button" data-trip-action="driver-route" id="driver-open-gmaps" class="driver-ext-nav-btn driver-ext-nav-gmaps trip-touch-btn" aria-label="Google Maps">
                                         <i class="fab fa-google pointer-events-none"></i>
-                                        <span class="pointer-events-none">Maps</span>
+                                        <span class="pointer-events-none">Google Maps</span>
                                     </button>
+                                    <button type="button" data-trip-action="driver-waze" id="driver-open-waze" class="driver-ext-nav-btn driver-ext-nav-waze trip-touch-btn" aria-label="Waze">
+                                        <i class="fas fa-location-arrow pointer-events-none"></i>
+                                        <span class="pointer-events-none">Waze</span>
+                                    </button>
+                                </div>
+                                <div class="driver-uber-secondary-row">
                                     <button type="button" data-trip-action="toggle-chat" class="driver-active-tool-btn trip-touch-btn" title="Chat">
                                         <i class="fas fa-comments pointer-events-none"></i>
                                         <span class="pointer-events-none">Chat</span>

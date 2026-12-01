@@ -322,10 +322,13 @@ export function takeoverHtml(trip, { stillOnOther = false, pickupHint = '' } = {
                 <p class="hr-sched-takeover-meta">${escHtml(meta)}</p>
             </div>
             <button type="button" class="hr-sched-takeover-go" data-scheduled-go="${escHtml(trip?.id || '')}">
-                <i class="fas fa-location-arrow" aria-hidden="true"></i> Ir ahora al punto de recogida
+                <i class="fas fa-play" aria-hidden="true"></i> Iniciar ya
             </button>
             <button type="button" class="hr-sched-takeover-maps" data-scheduled-maps="${escHtml(trip?.id || '')}">
-                <i class="fab fa-google" aria-hidden="true"></i> Abrir en Google Maps
+                <i class="fab fa-google" aria-hidden="true"></i> Google Maps
+            </button>
+            <button type="button" class="hr-sched-takeover-maps" data-scheduled-waze="${escHtml(trip?.id || '')}">
+                <i class="fas fa-location-arrow" aria-hidden="true"></i> Waze
             </button>
             <div class="hr-sched-pause">
                 <p class="hr-sched-pause-title">Ofertas en pausa</p>

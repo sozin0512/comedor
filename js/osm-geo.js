@@ -1,0 +1,235 @@
+/**
+ * Mapas gratis (OpenFreeMap + Photon + OSRM). Sin red de Google.
+ * El servidor de rutas es el mismo criterio que cursor/tarifa-osrm:
+ * APP_CONFIG.osrmUrl o, si falta, el demo público. La línea del mapa pide
+ * overview=full&geometries=geojson. La cotización de esa rama no se copia aquí.
+ */
+
+export const PUBLIC_OSRM = 'https://router.project-osrm.org';
+export const PHOTON_URL = 'https://photon.komoot.io';
+export const NOMINATIM_URL = 'https://nominatim.openstreetmap.org';
+/** Honduras: oeste, sur, este, norte. */
+export const HN_BBOX = [-89.36, 12.98, -83.14, 16.52];
+export const HN_CENTER = { lat: 14.4513, lng: -87.6374 };
+const CACHE_MS = 10 * 60 * 1000;
+const cache = new Map();
+
+export function getMapProvider(config) {
+    const raw = config && Object.prototype.hasOwnProperty.call(config, 'mapProvider')
+        ? config.mapProvider
+        : 'osm';
+    return String(raw == null ? '' : raw).trim().toLowerCase() === 'google' ? 'google' : 'osm';
+}
+
+export function osrmBase(config) {
+    const raw = config?.osrmUrl || PUBLIC_OSRM;
+    return String(raw || PUBLIC_OSRM).replace(/\/$/, '');
+}
+
+/** Misma forma que tarifa-osrm, con geometría para dibujar la calle. */
+export function osrmRouteUrl(from, to, config) {
+    const a = coord(from);
+    const b = coord(to);
+    return `${osrmBase(config)}/route/v1/driving/${a.lng},${a.lat};${b.lng},${b.lat}?overview=full&geometries=geojson`;
+}
+
+export function parseOsrmRoute(json) {
+    const route = json?.routes?.[0];
+    if (!route) return null;
+    const path = (route.geometry?.coordinates || []).map(([lng, lat]) => ({ lat: Number(lat), lng: Number(lng) }))
+        .filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lng));
+    const distanceMeters = Math.round(Number(route.distance) || 0);
+    const durationMillis = Math.round((Number(route.duration) || 0) * 1000);
+    if (path.length < 2 && distanceMeters <= 0) return null;
+    return {
+        path,
+        distanceMeters,
+        durationMillis,
+        staticDurationMillis: durationMillis,
+        legs: [{ path, distanceMeters, durationMillis, staticDurationMillis: durationMillis }],
+    };
+}
+
+export function photonSearchUrl(query, bias = HN_CENTER) {
+    const url = new URL(`${PHOTON_URL}/api/`);
+    url.searchParams.set('q', String(query || '').trim());
+    url.searchParams.set('lat', String(bias?.lat ?? HN_CENTER.lat));
+    url.searchParams.set('lon', String(bias?.lng ?? HN_CENTER.lng));
+    url.searchParams.set('bbox', HN_BBOX.join(','));
+    url.searchParams.set('limit', '6');
+    url.searchParams.set('lang', 'es');
+    return url.toString();
+}
+
+export function photonReverseUrl(lat, lng) {
+    const url = new URL(`${PHOTON_URL}/reverse`);
+    url.searchParams.set('lat', String(lat));
+    url.searchParams.set('lon', String(lng));
+    url.searchParams.set('lang', 'es');
+    return url.toString();
+}
+
+export function nominatimSearchUrl(query) {
+    const url = new URL(`${NOMINATIM_URL}/search`);
+    url.searchParams.set('q', String(query || '').trim());
+    url.searchParams.set('format', 'jsonv2');
+    url.searchParams.set('countrycodes', 'hn');
+    url.searchParams.set('limit', '1');
+    return url.toString();
+}
+
+export function osmEmbedSrc(lat, lng) {
+    const la = Number(lat);
+    const ln = Number(lng);
+    const d = 0.008;
+    const bbox = [ln - d, la - d, ln + d, la + d].map((n) => n.toFixed(5)).join('%2C');
+    return `https://www.openstreetmap.org/export/embed.html?bbox=${bbox}&layer=mapnik&marker=${la.toFixed(5)}%2C${ln.toFixed(5)}`;
+}
+
+export function placeLabel(feature) {
+    const p = feature?.properties || {};
+    const name = p.name || p.street || '';
+    const where = [p.city || p.town || p.village || p.county, p.state, p.country].filter(Boolean).join(', ');
+    if (name && where) return `${name}, ${where}`;
+    return name || where || '';
+}
+
+export function featuresToPlaces(json) {
+    return (json?.features || []).map((f) => {
+        const [lng, lat] = f.geometry?.coordinates || [];
+        const label = placeLabel(f);
+        if (!Number.isFinite(lat) || !Number.isFinite(lng) || !label) return null;
+        return {
+            lat, lng, label,
+            name: f.properties?.name || label.split(',')[0],
+            placeId: `osm:${Number(lat).toFixed(5)},${Number(lng).toFixed(5)}`,
+        };
+    }).filter(Boolean);
+}
+
+function coord(p) {
+    const lat = Number(p?.lat ?? p?.latitude);
+    const lng = Number(p?.lng ?? p?.lon ?? p?.longitude);
+    return { lat, lng };
+}
+
+/** Coordenada usable. Rechaza vacío, NaN y 0,0. No inventa un punto. */
+export function externalNavLatLng(lat, lng) {
+    const la = Number(lat);
+    const ln = Number(lng);
+    if (!Number.isFinite(la) || !Number.isFinite(ln)) return null;
+    if (Math.abs(la) < 0.00001 && Math.abs(ln) < 0.00001) return null;
+    if (la < -90 || la > 90 || ln < -180 || ln > 180) return null;
+    return { lat: la, lng: ln };
+}
+
+/** Punto del viaje ya guardado: recogida, o el destino (o la parada pendiente). */
+export function driverExternalNavDestination(trip) {
+    if (!trip) return null;
+    const isDest = trip.status === 'in_progress' || (trip.status === 'accepted' && trip.driverArrived);
+    if (isDest) {
+        const stops = Array.isArray(trip.additionalStops) ? trip.additionalStops : [];
+        const pending = stops.find((s) => s && s.done !== true && s.completed !== true);
+        return externalNavLatLng(pending?.lat, pending?.lng)
+            || externalNavLatLng(trip.destinationLat, trip.destinationLng);
+    }
+    return externalNavLatLng(trip.originLat, trip.originLng);
+}
+
+export function googleMapsNavUrl(dest, origin) {
+    const d = externalNavLatLng(dest?.lat, dest?.lng);
+    if (!d) return null;
+    const o = origin ? externalNavLatLng(origin.lat, origin.lng) : null;
+    let url = `https://www.google.com/maps/dir/?api=1&destination=${d.lat},${d.lng}&travelmode=driving`;
+    if (o) url += `&origin=${o.lat},${o.lng}`;
+    return url;
+}
+
+export function wazeNavUrl(dest) {
+    const d = externalNavLatLng(dest?.lat, dest?.lng);
+    if (!d) return null;
+    return `https://waze.com/ul?ll=${d.lat},${d.lng}&navigate=yes`;
+}
+
+function remember(key, value, now) {
+    cache.set(key, { value, ts: now });
+    return value;
+}
+
+function recall(key, now) {
+    const hit = cache.get(key);
+    if (!hit) return undefined;
+    if (now - hit.ts > CACHE_MS) {
+        cache.delete(key);
+        return undefined;
+    }
+    return hit.value;
+}
+
+export function clearGeoCache() {
+    cache.clear();
+}
+
+async function readJson(url, fetchImpl) {
+    const res = await fetchImpl(url, { headers: { Accept: 'application/json' } });
+    if (!res.ok) throw new Error(`geo ${res.status}`);
+    return res.json();
+}
+
+export async function searchPlaces(query, { bias = HN_CENTER, fetchImpl = fetch, now = Date.now() } = {}) {
+    const q = String(query || '').trim();
+    if (q.length < 2) return [];
+    const key = `s:${q.toLowerCase()}:${Number(bias.lat).toFixed(2)},${Number(bias.lng).toFixed(2)}`;
+    const hit = recall(key, now);
+    if (hit) return hit;
+    const json = await readJson(photonSearchUrl(q, bias), fetchImpl);
+    return remember(key, featuresToPlaces(json), now);
+}
+
+export async function geocodeQuery(query, opts = {}) {
+    const q = String(query || '').trim();
+    if (!q) return null;
+    const key = `g:${q.toLowerCase()}`;
+    const now = opts.now || Date.now();
+    const hit = recall(key, now);
+    if (hit !== undefined) return hit;
+    const fetchImpl = opts.fetchImpl || fetch;
+    let places = [];
+    try { places = await searchPlaces(q, opts); } catch (_) {}
+    if (!places.length) {
+        try {
+            const rows = await readJson(nominatimSearchUrl(q), fetchImpl);
+            const row = Array.isArray(rows) ? rows[0] : null;
+            if (row) {
+                places = [{
+                    lat: Number(row.lat), lng: Number(row.lon),
+                    label: row.display_name || q,
+                    name: (row.display_name || q).split(',')[0],
+                    placeId: `osm:${Number(row.lat).toFixed(5)},${Number(row.lon).toFixed(5)}`,
+                }];
+            }
+        } catch (_) {}
+    }
+    const place = places[0] || null;
+    return remember(key, place, now);
+}
+
+export async function reverseGeocode(lat, lng, opts = {}) {
+    const key = `r:${Number(lat).toFixed(4)},${Number(lng).toFixed(4)}`;
+    const now = opts.now || Date.now();
+    const hit = recall(key, now);
+    if (hit !== undefined) return hit;
+    const fetchImpl = opts.fetchImpl || fetch;
+    let place = null;
+    try {
+        const json = await readJson(photonReverseUrl(lat, lng), fetchImpl);
+        place = featuresToPlaces(json)[0] || null;
+    } catch (_) {}
+    return remember(key, place, now);
+}
+
+export async function drivingRoute(from, to, opts = {}) {
+    const fetchImpl = opts.fetchImpl || fetch;
+    const json = await readJson(osrmRouteUrl(from, to, opts.config), fetchImpl);
+    return parseOsrmRoute(json);
+}

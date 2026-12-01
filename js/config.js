@@ -4,7 +4,7 @@
  */
 export const APP_CONFIG = {
     /** Sube este número cada vez que publicas cambios (y el mismo valor en version.json). */
-    appVersion: '2026.10.26.135',
+    appVersion: '2026.10.26.136',
     /** Push nativo Android (auto: google-services.json + paquete APK) */
     androidFcmEnabled: true,
     firebase: {
@@ -40,6 +40,17 @@ export const APP_CONFIG = {
         // Máximo permitido por Places API (metros)
         locationBiasRadius: 50000
     },
+    /**
+     * 'osm' (predeterminado): no se carga Google Maps. Mapa MapLibre + OpenFreeMap,
+     * búsqueda Photon y rutas OSRM.
+     * 'google': el script de Maps se carga como antes (hace falta facturación).
+     */
+    mapProvider: 'osm',
+    /**
+     * Servidor OSRM. Vacío = demo público router.project-osrm.org
+     * (el mismo respaldo de la rama de tarifas). La línea pide overview=full.
+     */
+    osrmUrl: '',
     serviceZones: {
         enabled: true,
         defaultZoneId: "comayagua",

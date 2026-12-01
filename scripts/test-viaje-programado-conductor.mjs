@@ -101,8 +101,11 @@ ok('el aviso sigue visible (no es la tarjeta escondida)', ui.companionVisibility
 const take = ui.resolveScheduledSurface([trip], { now: LOCK });
 ok('a los 30 min, libre: el programado toma el panel', take.mode === 'takeover');
 const takeHtml = ui.takeoverHtml(trip);
-ok('panel: Ir ahora, Maps y ofertas en pausa', takeHtml.includes('Ir ahora al punto de recogida')
-    && takeHtml.includes('Abrir en Google Maps')
+ok('panel: iniciar, Google Maps, Waze y ofertas en pausa', takeHtml.includes('Iniciar ya')
+    && takeHtml.includes('Google Maps')
+    && takeHtml.includes('Waze')
+    && takeHtml.includes('data-scheduled-waze')
+    && !takeHtml.includes('Ir ahora al punto de recogida')
     && takeHtml.includes('Ofertas en pausa')
     && takeHtml.includes('Andá por María · 3:30 p. m.')
     && !takeHtml.includes('Terminalo primero'));
