@@ -11,6 +11,8 @@ export const NOMINATIM_URL = 'https://nominatim.openstreetmap.org';
 /** Honduras: oeste, sur, este, norte. */
 export const HN_BBOX = [-89.36, 12.98, -83.14, 16.52];
 export const HN_CENTER = { lat: 14.4513, lng: -87.6374 };
+/** Capital. Sesgo cuando no hay GPS y el mapa sigue en el centro de arranque. */
+export const TEGUCIGALPA = { lat: 14.0818, lng: -87.2068 };
 const CACHE_MS = 10 * 60 * 1000;
 const cache = new Map();
 
@@ -50,14 +52,37 @@ export function parseOsrmRoute(json) {
     };
 }
 
-export function photonSearchUrl(query, bias = HN_CENTER) {
+/**
+ * GPS primero. Si el mapa se alejó del centro de arranque, sigue al mapa.
+ * Si no, Tegucigalpa, para que "city mall" o "fuerza aerea" no caigan en otra ciudad.
+ */
+export function chooseSearchBias({ gps, mapCenter } = {}) {
+    const point = (p) => {
+        const lat = Number(p?.lat);
+        const lng = Number(p?.lng);
+        if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+        return { lat, lng };
+    };
+    const fromGps = point(gps);
+    if (fromGps) return fromGps;
+    const fromMap = point(mapCenter);
+    if (fromMap) {
+        const dLat = fromMap.lat - HN_CENTER.lat;
+        const dLng = fromMap.lng - HN_CENTER.lng;
+        if (Math.hypot(dLat, dLng) > 0.25) return fromMap;
+    }
+    return { lat: TEGUCIGALPA.lat, lng: TEGUCIGALPA.lng };
+}
+
+export function photonSearchUrl(query, bias = TEGUCIGALPA) {
     const url = new URL(`${PHOTON_URL}/api/`);
     url.searchParams.set('q', String(query || '').trim());
-    url.searchParams.set('lat', String(bias?.lat ?? HN_CENTER.lat));
-    url.searchParams.set('lon', String(bias?.lng ?? HN_CENTER.lng));
+    url.searchParams.set('lat', String(bias?.lat ?? TEGUCIGALPA.lat));
+    url.searchParams.set('lon', String(bias?.lng ?? TEGUCIGALPA.lng));
     url.searchParams.set('bbox', HN_BBOX.join(','));
     url.searchParams.set('limit', '6');
-    url.searchParams.set('lang', 'es');
+    // Photon rechaza lang=es (400). default usa el nombre local del lugar.
+    url.searchParams.set('lang', 'default');
     return url.toString();
 }
 
@@ -65,16 +90,17 @@ export function photonReverseUrl(lat, lng) {
     const url = new URL(`${PHOTON_URL}/reverse`);
     url.searchParams.set('lat', String(lat));
     url.searchParams.set('lon', String(lng));
-    url.searchParams.set('lang', 'es');
+    url.searchParams.set('lang', 'default');
     return url.toString();
 }
 
-export function nominatimSearchUrl(query) {
+export function nominatimSearchUrl(query, limit = 1) {
     const url = new URL(`${NOMINATIM_URL}/search`);
     url.searchParams.set('q', String(query || '').trim());
     url.searchParams.set('format', 'jsonv2');
     url.searchParams.set('countrycodes', 'hn');
-    url.searchParams.set('limit', '1');
+    url.searchParams.set('addressdetails', '1');
+    url.searchParams.set('limit', String(Math.max(1, Number(limit) || 1)));
     return url.toString();
 }
 
@@ -94,15 +120,41 @@ export function placeLabel(feature) {
     return name || where || '';
 }
 
+function inHonduras(country, countryCode) {
+    const name = String(country || '').trim().toLowerCase();
+    const code = String(countryCode || '').trim().toLowerCase();
+    if (!name && !code) return true;
+    return name === 'honduras' || code === 'hn';
+}
+
 export function featuresToPlaces(json) {
     return (json?.features || []).map((f) => {
         const [lng, lat] = f.geometry?.coordinates || [];
+        const props = f.properties || {};
+        if (!inHonduras(props.country, props.countrycode)) return null;
         const label = placeLabel(f);
         if (!Number.isFinite(lat) || !Number.isFinite(lng) || !label) return null;
         return {
             lat, lng, label,
-            name: f.properties?.name || label.split(',')[0],
+            name: props.name || label.split(',')[0],
             placeId: `osm:${Number(lat).toFixed(5)},${Number(lng).toFixed(5)}`,
+        };
+    }).filter(Boolean);
+}
+
+function nominatimRowsToPlaces(rows) {
+    return (Array.isArray(rows) ? rows : []).map((row) => {
+        const lat = Number(row?.lat);
+        const lng = Number(row?.lon);
+        const label = String(row?.display_name || '').trim();
+        const code = row?.address?.country_code;
+        if (!inHonduras(row?.address?.country, code) || !Number.isFinite(lat) || !Number.isFinite(lng) || !label) {
+            return null;
+        }
+        return {
+            lat, lng, label,
+            name: label.split(',')[0],
+            placeId: `osm:${lat.toFixed(5)},${lng.toFixed(5)}`,
         };
     }).filter(Boolean);
 }
@@ -176,14 +228,22 @@ async function readJson(url, fetchImpl) {
     return res.json();
 }
 
-export async function searchPlaces(query, { bias = HN_CENTER, fetchImpl = fetch, now = Date.now() } = {}) {
+export async function searchPlaces(query, { bias = TEGUCIGALPA, fetchImpl = fetch, now = Date.now() } = {}) {
     const q = String(query || '').trim();
     if (q.length < 2) return [];
     const key = `s:${q.toLowerCase()}:${Number(bias.lat).toFixed(2)},${Number(bias.lng).toFixed(2)}`;
     const hit = recall(key, now);
     if (hit) return hit;
-    const json = await readJson(photonSearchUrl(q, bias), fetchImpl);
-    return remember(key, featuresToPlaces(json), now);
+    let places = [];
+    try {
+        places = featuresToPlaces(await readJson(photonSearchUrl(q, bias), fetchImpl));
+    } catch (_) {}
+    if (!places.length) {
+        try {
+            places = nominatimRowsToPlaces(await readJson(nominatimSearchUrl(q, 6), fetchImpl));
+        } catch (_) {}
+    }
+    return remember(key, places, now);
 }
 
 export async function geocodeQuery(query, opts = {}) {

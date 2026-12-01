@@ -3329,11 +3329,13 @@ window.recoverGoogleMapAfterResume = function recoverGoogleMapAfterResume(reason
                         || el.querySelector('input');
                     if (!input || input.dataset.stackHooked === '1') return !!input;
                     input.dataset.stackHooked = '1';
+                    // El shim OSM pone el input en el elemento, sin shadow. root puede ser null.
+                    const host = root || el;
                     // Origen rellenado por GPS / pin (p. ej. «3Q6X+4Q»): al tocar, seleccionar todo
                     // para que lo que escriba la persona REEMPLACE el texto en vez de pegarse detrás.
-                    if (!root._hrSelectAllHooked) {
-                        root._hrSelectAllHooked = true;
-                        root.addEventListener('focusin', (ev) => {
+                    if (!host._hrSelectAllHooked) {
+                        host._hrSelectAllHooked = true;
+                        host.addEventListener('focusin', (ev) => {
                             const t = ev.target;
                             if (!t || t.localName !== 'input') return;
                             const src = el._routeEndpoint?.source;
@@ -3344,7 +3346,7 @@ window.recoverGoogleMapAfterResume = function recoverGoogleMapAfterResume(reason
                             // v.46: solo si el texto sigue siendo el autollenado (no lo que la persona ya editó)
                             const auto = String(el._routeEndpoint?.gpsAddress || el._routeEndpoint?.address || '').trim();
                             if (!auto || val.trim() !== auto) return;
-                            if (root.querySelector?.('dialog[open]')) return;
+                            if (host.querySelector?.('dialog[open]')) return;
                             setTimeout(() => { try { t.select(); } catch (_) {} }, 0);
                             setTimeout(() => { try { if (t.value === val) t.select(); } catch (_) {} }, 120);
                         }, true);
@@ -3361,7 +3363,7 @@ window.recoverGoogleMapAfterResume = function recoverGoogleMapAfterResume(reason
                         setTimeout(() => window.applyPlacesListPlacement?.(el), 220);
                     });
                     // Borrar origen y seguir escribiendo: mantener modo búsqueda activo
-                    root.addEventListener('input', (ev) => {
+                    host.addEventListener('input', (ev) => {
                         if (ev && ev.isTrusted === false) return;
                         el._hrUserTypedAt = Date.now();
                         // v.46: cualquier input interno (también el del diálogo de iPhone) es lo que manda

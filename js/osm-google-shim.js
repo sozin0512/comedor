@@ -3,7 +3,7 @@
  * MapLibre + teselas OpenFreeMap (sin clave). Las rutas salen de osm-geo.js (OSRM).
  * Se instala en window.google para que maps-init.js siga dibujando marcadores y la línea.
  */
-import { drivingRoute, geocodeQuery, reverseGeocode, searchPlaces } from './osm-geo.js';
+import { chooseSearchBias, drivingRoute, geocodeQuery, reverseGeocode, searchPlaces } from './osm-geo.js';
 
 const STYLE = 'https://tiles.openfreemap.org/styles/liberty';
 let seq = 0;
@@ -298,6 +298,16 @@ class Geocoder {
     }
 }
 
+function currentSearchBias() {
+    const gps = window.currentPassengerPos || window.currentUserPos || window.currentDriverPos;
+    let mapCenter = null;
+    try {
+        const c = window.gMap?.getCenter?.();
+        if (c) mapCenter = { lat: num(c.lat), lng: num(c.lng) };
+    } catch (_) {}
+    return chooseSearchBias({ gps, mapCenter });
+}
+
 function prediction(place) {
     return {
         place_id: place.placeId,
@@ -322,7 +332,8 @@ const places = {
     AutocompleteSessionToken: class {},
     AutocompleteService: class {
         getPlacePredictions(req, cb) {
-            searchPlaces(req?.input || '').then((list) => {
+            const bias = req?.locationBias?.center || currentSearchBias();
+            searchPlaces(req?.input || '', { bias }).then((list) => {
                 cb(list.map(prediction), list.length ? 'OK' : 'ZERO_RESULTS');
             }).catch(() => cb([], 'ERROR'));
         }
@@ -330,7 +341,7 @@ const places = {
     AutocompleteSuggestion: {
         async fetchAutocompleteSuggestions(req) {
             const list = await searchPlaces(req?.input || '', {
-                bias: req?.locationBias?.center || undefined,
+                bias: req?.locationBias?.center || currentSearchBias(),
             });
             return { suggestions: list.map((p) => ({ placePrediction: prediction(p) })) };
         },
@@ -360,7 +371,7 @@ const places = {
             input.addEventListener('input', () => {
                 clearTimeout(timer);
                 timer = setTimeout(async () => {
-                    const list = await searchPlaces(input.value).catch(() => []);
+                    const list = await searchPlaces(input.value, { bias: currentSearchBias() }).catch(() => []);
                     box.innerHTML = '';
                     list.forEach((p) => {
                         const b = document.createElement('button');
@@ -466,15 +477,33 @@ if (!customElements.get('gmp-place-autocomplete')) {
             input.autocomplete = 'off';
             input.style.cssText = 'width:100%;box-sizing:border-box;border:0;background:transparent;font:inherit;padding:14px 92px 14px 12px;outline:none';
             const list = document.createElement('div');
-            list.style.cssText = 'position:absolute;left:0;right:0;top:100%;z-index:40;background:#fff;border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.12);overflow:hidden';
-            this.append(input, list);
+            list.setAttribute('role', 'listbox');
+            list.hidden = true;
+            list.style.cssText = 'position:fixed;z-index:6000;background:#fff;border-radius:12px;box-shadow:0 8px 24px rgba(15,23,42,.18);overflow:auto;max-height:240px';
+            this.append(input);
+            document.body.appendChild(list);
+            const placeList = () => {
+                const r = input.getBoundingClientRect();
+                if (r.width < 40 || r.height < 8) {
+                    list.hidden = true;
+                    return false;
+                }
+                list.hidden = list.childElementCount === 0;
+                list.style.left = `${Math.max(8, Math.round(r.left))}px`;
+                list.style.top = `${Math.round(r.bottom + 4)}px`;
+                list.style.width = `${Math.round(r.width)}px`;
+                return true;
+            };
             let timer = 0;
             input.addEventListener('input', () => {
                 clearTimeout(timer);
                 const q = input.value;
                 timer = setTimeout(async () => {
-                    const found = await searchPlaces(q).catch(() => []);
+                    const found = await searchPlaces(q, { bias: currentSearchBias() }).catch(() => []);
                     list.innerHTML = '';
+                    document.querySelectorAll('[role="listbox"]').forEach((other) => {
+                        if (other !== list) other.hidden = true;
+                    });
                     found.forEach((p) => {
                         const b = document.createElement('button');
                         b.type = 'button';
@@ -483,6 +512,7 @@ if (!customElements.get('gmp-place-autocomplete')) {
                         b.addEventListener('click', () => {
                             input.value = p.label;
                             list.innerHTML = '';
+                            list.hidden = true;
                             const ev = new Event('gmp-select', { bubbles: true });
                             ev.placePrediction = prediction(p);
                             this._hrPlacePickedAt = Date.now();
@@ -490,6 +520,7 @@ if (!customElements.get('gmp-place-autocomplete')) {
                         });
                         list.appendChild(b);
                     });
+                    if (!found.length || !placeList()) list.hidden = true;
                 }, 280);
             });
         }
