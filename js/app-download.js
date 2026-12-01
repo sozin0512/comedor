@@ -1209,7 +1209,7 @@ function installTutorialStepsHtml() {
 
 /** 2026.10.26.33 — En la app nativa (Play Store) las actualizaciones las maneja Google Play:
  *  nunca descargar/instalar APK desde la app; abrir la ficha de Play. */
-const PLAY_STORE_URL = 'https://play.google.com/store/apps/details?id=com.sozin.honduraite';
+const PLAY_STORE_URL = 'https://play.google.com/store/apps/details?id=honduraite.com';
 async function openPlayStoreListing() {
     let ok = false;
     try { ok = await openInSystemBrowser(PLAY_STORE_URL); } catch (_) { ok = false; }
