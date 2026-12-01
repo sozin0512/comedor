@@ -17522,6 +17522,36 @@
             font-weight: 900 !important;
         }
 
+        body.trip-active.driver-mode .driver-ext-nav-row {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 0.45rem;
+            margin-top: 0.35rem;
+        }
+
+        body.trip-active.driver-mode .driver-ext-nav-btn {
+            min-height: 3.15rem;
+            border: 0;
+            border-radius: 0.9rem;
+            color: #fff;
+            font-size: 0.78rem;
+            font-weight: 900;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.4rem;
+        }
+
+        body.trip-active.driver-mode .driver-ext-nav-gmaps { background: #1a73e8; }
+        body.trip-active.driver-mode .driver-ext-nav-waze { background: #33ccff; color: #082f49; }
+
+        #driver-panel-nav,
+        #nav-hud-top,
+        #nav-hud-bottom,
+        #driver-nav-eta-chip {
+            display: none !important;
+        }
+
         body.trip-active.driver-mode .driver-inapp-nav-btn {
             min-height: 3.75rem !important;
             border-radius: 1rem !important;

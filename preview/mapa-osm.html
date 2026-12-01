@@ -12,14 +12,33 @@
     #bar span { color: #475569; font-size: 12px; }
     #map { position: absolute; inset: 0; }
     .tag { background: #0f172a; color: #fff; font: 700 11px/1 system-ui; padding: 4px 6px; border-radius: 6px; white-space: nowrap; }
+    #sheet { position: absolute; z-index: 6; left: 12px; right: 12px; bottom: 16px; background: #fff; border-radius: 18px; padding: 14px; box-shadow: 0 12px 32px rgba(0,0,0,.18); }
+    #sheet b { display: block; font-size: 16px; }
+    #sheet p { margin: 4px 0; color: #334155; font-size: 13px; }
+    #coords { font-variant-numeric: tabular-nums; color: #0f172a; font-weight: 700; }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+    .row a { display: flex; align-items: center; justify-content: center; min-height: 48px; border-radius: 12px; font-weight: 800; text-decoration: none; color: #fff; }
+    #gmaps { background: #1a73e8; }
+    #waze { background: #33ccff; color: #082f49; }
+    #sheet small { display: block; margin-top: 8px; color: #64748b; }
   </style>
 </head>
 <body>
   <div id="map"></div>
   <div id="bar"><b id="title">Pasajero</b><span id="sub">Datos de ejemplo · Comayagua</span></div>
+  <div id="sheet" hidden>
+    <b>Conductor · Carlos</b>
+    <p>Hacia Parque Central, Comayagua</p>
+    <p id="coords"></p>
+    <div class="row">
+      <a id="gmaps" target="_blank" rel="noopener">Google Maps</a>
+      <a id="waze" target="_blank" rel="noopener">Waze</a>
+    </div>
+    <small>Datos de ejemplo · sin teléfono</small>
+  </div>
   <script src="https://unpkg.com/maplibre-gl@5.6.1/dist/maplibre-gl.js"></script>
   <script type="module">
-    import { drivingRoute } from '/js/osm-geo.js';
+    import { drivingRoute, googleMapsNavUrl, wazeNavUrl } from '/js/osm-geo.js';
     const vista = new URLSearchParams(location.search).get('vista') || 'pasajero';
     const pickup = { lat: 14.4603, lng: -87.6400, label: 'Recogida · Parque Central' };
     const drop = { lat: 14.4492, lng: -87.6534, label: 'Destino · Residencial' };
@@ -59,7 +78,14 @@
       map.addLayer({ id: 'ruta', type: 'line', source: 'ruta', paint: { 'line-color': '#2563eb', 'line-width': 5 } });
       if (vista === 'conductor') {
         pin(car, '#16a34a');
-        pin(drop, '#dc2626');
+        pin(pickup, '#2563eb');
+        const g = googleMapsNavUrl(pickup, car);
+        const w = wazeNavUrl(pickup);
+        document.getElementById('gmaps').href = g;
+        document.getElementById('waze').href = w;
+        document.getElementById('coords').textContent = `${pickup.lat.toFixed(4)}, ${pickup.lng.toFixed(4)} · ejemplo`;
+        document.getElementById('sheet').hidden = false;
+        window.__navUrls = { google: g, waze: w };
         map.setCenter([car.lng, car.lat]);
       } else {
         pin(pickup, '#2563eb');

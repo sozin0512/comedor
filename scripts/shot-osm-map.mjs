@@ -65,5 +65,6 @@ async function withPage(url, file) {
 }
 
 await withPage('http://127.0.0.1:8765/preview/mapa-osm.html?vista=pasajero', `${OUT}/mapa-pasajero.png`);
-await withPage('http://127.0.0.1:8765/preview/mapa-osm.html?vista=conductor', `${OUT}/mapa-conductor.png`);
+await withPage('http://127.0.0.1:8765/preview/mapa-osm.html?vista=conductor', `${OUT}/mapa-conductor-botones.png`);
+fs.copyFileSync(`${OUT}/mapa-conductor-botones.png`, `${OUT}/mapa-conductor.png`);
 console.log('shots ok');

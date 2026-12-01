@@ -6020,7 +6020,7 @@ window.recoverGoogleMapAfterResume = function recoverGoogleMapAfterResume(reason
          * Abre URL de direcciones en la app de Google Maps (o navegador).
          * En Android WebView window.open suele fallar; se usan varios fallbacks.
          */
-        window.openGoogleMapsDirectionsUrl = async (url) => {
+        window.openGoogleMapsDirectionsUrl = async (url, options = {}) => {
             if (!url) {
                 window.showToast?.('No se pudo armar la ruta para Google Maps.');
                 return false;
@@ -6056,8 +6056,11 @@ window.recoverGoogleMapAfterResume = function recoverGoogleMapAfterResume(reason
                 // Intent scheme: abre la app de Maps si existe
                 try {
                     const bare = url.replace(/^https?:\/\//i, '');
+                    const pkg = options.androidPackage === 'com.waze'
+                        ? 'com.waze'
+                        : 'com.google.android.apps.maps';
                     const intentUrl =
-                        `intent://${bare}#Intent;scheme=https;package=com.google.android.apps.maps;` +
+                        `intent://${bare}#Intent;scheme=https;package=${pkg};` +
                         `action=android.intent.action.VIEW;category=android.intent.category.BROWSABLE;end`;
                     window.location.href = intentUrl;
                     return true;
@@ -6136,7 +6139,8 @@ window.recoverGoogleMapAfterResume = function recoverGoogleMapAfterResume(reason
          * Navegación PRINCIPAL: dentro de HonduRaite (sin salir del sitio).
          * Dibuja ruta por calles, centra mapa y arranca seguimiento.
          */
-        window.navigateDriverRouteInApp = async (opts = {}) => {
+        window.navigateDriverRouteInApp = async () => {
+            return false;
             const trip = window.currentActiveTripData || window.activeTrip;
             if (!trip) {
                 window.showToast?.('No hay un viaje activo.');
@@ -6256,78 +6260,64 @@ window.recoverGoogleMapAfterResume = function recoverGoogleMapAfterResume(reason
             }
         };
 
+        /** Destino externo: solo lat/lng ya guardados en el viaje. Nunca un punto inventado. */
+        window.driverExternalNavDestination = (trip) => {
+            if (!trip) return null;
+            const ll = window.toGoogleMapsLatLng;
+            const isDest = trip.status === 'in_progress'
+                || (trip.status === 'accepted' && trip.driverArrived);
+            if (isDest) {
+                const leg = window.getTripCurrentLegNavTarget?.(trip);
+                return ll?.(leg?.lat, leg?.lng) || ll?.(trip.destinationLat, trip.destinationLng) || null;
+            }
+            return ll?.(trip.originLat, trip.originLng) || null;
+        };
+
+        window.buildDriverExternalNavUrls = (trip, driverPos) => {
+            const dest = window.driverExternalNavDestination(trip);
+            if (!dest) return null;
+            const origin = driverPos ? window.toGoogleMapsLatLng?.(driverPos.lat, driverPos.lng) : null;
+            let google = `https://www.google.com/maps/dir/?api=1&destination=${dest.lat},${dest.lng}&travelmode=driving`;
+            if (origin) google += `&origin=${origin.lat},${origin.lng}`;
+            const waze = `https://waze.com/ul?ll=${dest.lat},${dest.lng}&navigate=yes`;
+            return { google, waze, dest };
+        };
+
+        window.openDriverExternalNav = async (which) => {
+            const trip = window.currentActiveTripData || window.activeTrip || null;
+            if (!trip) {
+                window.showToast?.('No hay un viaje activo para abrir en el mapa.');
+                return false;
+            }
+            await window.ensureDriverPosition?.().catch?.(() => null);
+            const urls = window.buildDriverExternalNavUrls(trip, window.currentDriverPos);
+            if (!urls) {
+                window.showToast?.('Este viaje no tiene coordenadas para abrir el mapa.', 'warning');
+                return false;
+            }
+            const waze = which === 'waze';
+            return window.openGoogleMapsDirectionsUrl(
+                waze ? urls.waze : urls.google,
+                waze ? { androidPackage: 'com.waze' } : undefined
+            );
+        };
+
         window.openDriverRouteInGoogleMaps = async () => {
             try {
-                // currentActiveTripData o activeTrip (a veces solo uno está set)
-                const trip = window.currentActiveTripData || window.activeTrip || null;
-                if (!trip || (!trip.id && !trip.origin && !trip.originLat)) {
-                    window.showToast?.('No hay un viaje activo para abrir en Google Maps.');
-                    return false;
-                }
-
-                // Alinear ambos para el resto del flujo
-                window.currentActiveTripData = trip;
-                window.activeTrip = trip;
-
-                await window.ensureDriverPosition?.().catch?.(() => null);
-
-                const isDestPhase = trip.status === 'in_progress'
-                    || (trip.status === 'accepted' && trip.driverArrived);
-                const hasStops = (trip.additionalStops || []).length > 0;
-
-                if (isDestPhase) {
-                    return await window.openTripRouteInGoogleMaps(trip, {
-                        navMode: hasStops ? 'leg' : 'full',
-                        useDriverPosition: true,
-                    });
-                }
-
-                // Fase recogida: conductor → punto de origen del pasajero
-                let target = null;
-                try {
-                    target = await window.resolveTripPickupNavTarget?.(trip);
-                } catch (e) {
-                    console.warn('openDriverRouteInGoogleMaps pickup target:', e);
-                }
-
-                const pickupLat = (typeof target === 'object' && target)
-                    ? (target.lat ?? target.latLng?.lat)
-                    : null;
-                const pickupLng = (typeof target === 'object' && target)
-                    ? (target.lng ?? target.latLng?.lng)
-                    : null;
-                const pickupAddr = typeof target === 'string'
-                    ? target
-                    : (target?.address || trip.origin || trip.originPlaceName || '');
-
-                const pickupTrip = {
-                    ...trip,
-                    origin: pickupAddr || trip.origin || '',
-                    originLat: pickupLat ?? trip.originLat,
-                    originLng: pickupLng ?? trip.originLng,
-                    destination: pickupAddr || trip.origin || '',
-                    destinationLat: pickupLat ?? trip.originLat,
-                    destinationLng: pickupLng ?? trip.originLng,
-                    additionalStops: [],
-                };
-
-                const ok = await window.openTripRouteInGoogleMaps(pickupTrip, {
-                    navMode: 'pickup',
-                    useDriverPosition: true,
-                });
-                if (ok) return true;
-
-                // Último recurso: URL con lo que haya en el viaje original
-                return await window.openTripRouteInGoogleMaps(trip, {
-                    navMode: 'pickup',
-                    useDriverPosition: true,
-                });
+                return await window.openDriverExternalNav('google');
             } catch (e) {
                 console.error('openDriverRouteInGoogleMaps:', e);
-                window.showToast?.(
-                    e?.message || 'No se pudo abrir la ruta en Google Maps.',
-                    'error'
-                );
+                window.showToast?.('No se pudo abrir la ruta en Google Maps.', 'error');
+                return false;
+            }
+        };
+
+        window.openDriverRouteInWaze = async () => {
+            try {
+                return await window.openDriverExternalNav('waze');
+            } catch (e) {
+                console.error('openDriverRouteInWaze:', e);
+                window.showToast?.('No se pudo abrir la ruta en Waze.', 'error');
                 return false;
             }
         };
@@ -6341,29 +6331,7 @@ window.recoverGoogleMapAfterResume = function recoverGoogleMapAfterResume(reason
                 }
                 return;
             }
-            // Nunca apagar nav en viaje activo del conductor
-            const navigating = window.isDriverNavigating?.()
-                || window.driverNavMode
-                || document.body.classList.contains('is-navigating')
-                || document.body.classList.contains('driver-trip-dest-phase')
-                || !!window._startingDestNavTripId
-                || window.hasActiveDriverNavRoute?.()
-                || (window.currentActiveTripData?.status === 'in_progress'
-                    && window.currentActiveTripData?.driverId === window.currentUser?.uid);
-            if (navigating) {
-                // Reafirmar clases y HUD (tras PIN a veces se perdían)
-                document.body.classList.add('is-navigating', 'driver-nav-mode');
-                if (window.currentActiveTripData?.status === 'in_progress') {
-                    document.body.classList.add('driver-trip-dest-phase');
-                }
-                window.driverNavMode = true;
-                window.syncDriverPanelNavVisibility?.();
-            } else {
-                const navTop = document.getElementById('nav-hud-top');
-                const navBottom = document.getElementById('nav-hud-bottom');
-                if (navTop) navTop.style.setProperty('display', 'none', 'important');
-                if (navBottom) navBottom.style.setProperty('display', 'none', 'important');
-            }
+            window.syncDriverPanelNavVisibility?.();
             window.hideCenterMapFab?.();
             window.dockControlPanelForDriverTrip?.();
         };
@@ -6898,8 +6866,6 @@ window.recoverGoogleMapAfterResume = function recoverGoogleMapAfterResume(reason
             }
             // No interrumpir el arranque post-PIN (A→B); si no, borra la ruta y “desaparece” la nav
             if (window._startingDestNavTripId && window._startingDestNavTripId === trip.id) {
-                document.body.classList.add('is-navigating', 'driver-nav-mode', 'driver-trip-dest-phase');
-                window.driverNavMode = true;
                 window.syncDriverPanelNavVisibility?.();
                 return false;
             }
@@ -7002,12 +6968,6 @@ window.recoverGoogleMapAfterResume = function recoverGoogleMapAfterResume(reason
                     window.currentRouteFullPath = null;
                     window._progressRoutePolylines = null;
                 } catch (_) {}
-            }
-
-            window.driverNavMode = true;
-            document.body.classList.add('is-navigating', 'driver-nav-mode', 'trip-active');
-            if (trip.status === 'in_progress') {
-                document.body.classList.add('driver-trip-dest-phase');
             }
 
             try {
@@ -7996,9 +7956,7 @@ window.recoverGoogleMapAfterResume = function recoverGoogleMapAfterResume(reason
             return null;
         };
 
-        window.isDriverNavigating = () =>
-            document.body.classList.contains('driver-nav-mode')
-            && document.body.classList.contains('is-navigating');
+        window.isDriverNavigating = () => false;
 
         window.bearingBetweenPoints = (from, to) => {
             if (!from || !to) return 0;
@@ -8823,12 +8781,7 @@ window.recoverGoogleMapAfterResume = function recoverGoogleMapAfterResume(reason
                 const el = document.getElementById(chipId);
                 if (el && val) el.textContent = val;
                 const chip = document.getElementById('driver-nav-eta-chip');
-                if (chip && val && !/^--/.test(val)) {
-                    const t = window.currentActiveTripData || window.activeTrip;
-                    const ph = document.getElementById('driver-nav-eta-phase');
-                    if (ph) ph.textContent = t?.status === 'in_progress' ? '· al destino' : '· al pasajero';
-                    chip.classList.remove('hidden');
-                }
+                if (chip) chip.classList.add('hidden');
             }
         };
 
@@ -8846,6 +8799,16 @@ window.recoverGoogleMapAfterResume = function recoverGoogleMapAfterResume(reason
          * debe seguir visible — si no, “desaparece” el modo navegación.
          */
         window.syncDriverPanelNavVisibility = () => {
+            window.driverNavMode = false;
+            document.body.classList.remove('driver-nav-mode', 'is-navigating', 'gmaps-driver-nav');
+            ['driver-panel-nav', 'nav-hud-top', 'nav-hud-bottom', 'driver-nav-eta-chip'].forEach((id) => {
+                const el = document.getElementById(id);
+                if (!el) return;
+                el.classList.add('hidden');
+                el.classList.remove('is-gmaps-visible');
+                el.style.setProperty('display', 'none', 'important');
+            });
+            return;
             const isDriver = document.body.classList.contains('driver-mode')
                 || window.userProfile?.role === 'driver';
             const destPhase = document.body.classList.contains('driver-trip-dest-phase')
@@ -8909,7 +8872,9 @@ window.recoverGoogleMapAfterResume = function recoverGoogleMapAfterResume(reason
             }
         };
 
-        window.updateDriverNavTurnCard = (route, pos) => {
+        window.updateDriverNavTurnCard = () => {
+            window.syncDriverPanelNavVisibility?.();
+            return;
             const liveNav = window.isDriverNavigating?.()
                 || document.body.classList.contains('driver-nav-mode')
                 || document.body.classList.contains('is-navigating')
@@ -9180,21 +9145,10 @@ window.recoverGoogleMapAfterResume = function recoverGoogleMapAfterResume(reason
                 window.showToast?.('Esperando ubicación GPS…', 'warning');
                 return;
             }
-            // Salir de free-look: brújula + GPS vuelven a manejar la cámara
-            window.resumeDriverNavCameraFollow?.();
             window.autoCenter = true;
             window._driverMapFreeLook = false;
             window.setMapFabVisible?.('fab-center', false);
-            window._lastDriverNavCamPos = null;
-            window._lastDriverNavCamHeading = null;
-            window._lastDriverCameraUpdate = 0;
-            // Asegurar modo nav si hay viaje de conductor con ruta
-            if (document.body.classList.contains('driver-mode')
-                && document.body.classList.contains('trip-active')) {
-                document.body.classList.add('driver-nav-mode', 'is-navigating');
-                window.driverNavMode = true;
-            }
-            window.enableDriverMapFreeGestures?.();
+            window.syncDriverPanelNavVisibility?.();
             try {
                 // Primero encuadra la ruta completa (se ve el camino), luego cámara de nav
                 window.fitDriverActiveRouteOverview?.();
@@ -9268,16 +9222,6 @@ window.recoverGoogleMapAfterResume = function recoverGoogleMapAfterResume(reason
             try { window.syncDriverRadarFloatPanel?.(); } catch (_) {}
             // Tras minimizar: si hay nav, mostrar HUD flotante de giros (no “desaparecer” nav)
             try {
-                if (
-                    window.isDriverNavigating?.()
-                    || window.driverNavMode
-                    || document.body.classList.contains('driver-trip-dest-phase')
-                    || window.currentActiveTripData?.status === 'in_progress'
-                ) {
-                    document.body.classList.add('is-navigating', 'driver-nav-mode');
-                    window.driverNavMode = true;
-                    document.body.classList.remove('nav-hud-top-minimized', 'nav-hud-minimized');
-                }
                 window.syncDriverPanelNavVisibility?.();
             } catch (_) {}
             try { window.syncPassengerPanelToggleLabel?.(); } catch (_) {}
@@ -9289,6 +9233,8 @@ window.recoverGoogleMapAfterResume = function recoverGoogleMapAfterResume(reason
         };
 
         window.enterDriverNavMode = () => {
+            window.syncDriverPanelNavVisibility?.();
+            return;
             document.body.classList.add('driver-nav-mode');
             // Do NOT remove 'nav-hud-minimized' here.
             // If user minimized the nav HUD, keep it hidden until he explicitly opens it.

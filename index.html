@@ -3053,20 +3053,19 @@
                         <div id="driver-active-cta" class="driver-active-cta space-y-2">
                             <div id="driver-route-hero" class="hidden driver-route-hero driver-gmaps-route-wrap">
                                 <p id="driver-trip-accepted-kicker" class="driver-route-hero-kicker hidden"><i class="fas fa-check-circle"></i> ¡Viaje aceptado!</p>
-                                <button type="button" data-trip-action="driver-nav-inapp" id="driver-target-address" class="driver-route-hero-btn driver-active-primary-btn driver-inapp-nav-btn trip-touch-btn w-full" aria-label="Navegar">
-                                    <div class="flex items-center justify-center gap-3 pointer-events-none">
-                                        <span class="driver-gmaps-route-icon driver-inapp-nav-icon" aria-hidden="true"><i class="fas fa-location-arrow"></i></span>
-                                        <div class="text-left flex-1 min-w-0">
-                                            <p class="driver-route-hero-label">IR AHORA</p>
-                                            <p id="driver-pickup-display" class="driver-route-hero-addr driver-gmaps-route-addr">Cargando dirección…</p>
-                                        </div>
-                                    </div>
-                                </button>
-                                <div class="driver-uber-secondary-row">
-                                    <button type="button" data-trip-action="driver-route" id="driver-open-gmaps" class="driver-gmaps-secondary-btn trip-touch-btn" aria-label="Google Maps">
+                                <p class="driver-route-hero-label">IR AL PASAJERO</p>
+                                <p id="driver-pickup-display" class="driver-route-hero-addr driver-gmaps-route-addr">Cargando dirección…</p>
+                                <div class="driver-ext-nav-row">
+                                    <button type="button" data-trip-action="driver-route" id="driver-open-gmaps" class="driver-ext-nav-btn driver-ext-nav-gmaps trip-touch-btn" aria-label="Google Maps">
                                         <i class="fab fa-google pointer-events-none"></i>
-                                        <span class="pointer-events-none">Maps</span>
+                                        <span class="pointer-events-none">Google Maps</span>
                                     </button>
+                                    <button type="button" data-trip-action="driver-waze" id="driver-open-waze" class="driver-ext-nav-btn driver-ext-nav-waze trip-touch-btn" aria-label="Waze">
+                                        <i class="fas fa-location-arrow pointer-events-none"></i>
+                                        <span class="pointer-events-none">Waze</span>
+                                    </button>
+                                </div>
+                                <div class="driver-uber-secondary-row">
                                     <button type="button" data-trip-action="toggle-chat" class="driver-active-tool-btn trip-touch-btn" title="Chat">
                                         <i class="fas fa-comments pointer-events-none"></i>
                                         <span class="pointer-events-none">Chat</span>

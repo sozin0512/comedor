@@ -82,4 +82,40 @@ assert.match(index, /if \(mapProvider\(\) === 'google'\)/);
 assert.match(index, /maps\.googleapis\.com\/maps\/api\/js/);
 assert.equal(index.includes("injectGoogle();\n                    else loadMapsInit(injectGoogle);"), true);
 
+assert.equal(index.includes('data-trip-action="driver-nav-inapp"'), false);
+assert.equal(index.includes('id="driver-open-gmaps"'), true);
+assert.equal(index.includes('id="driver-open-waze"'), true);
+assert.equal(index.includes('>Google Maps<'), true);
+assert.equal(index.includes('>Waze<'), true);
+
+const pickupTrip = { status: 'accepted', originLat: 14.4603, originLng: -87.64, origin: 'Parque Central' };
+const pickupPoint = geo.driverExternalNavDestination(pickupTrip);
+assert.deepEqual(pickupPoint, { lat: 14.4603, lng: -87.64 });
+assert.equal(
+    geo.googleMapsNavUrl(pickupPoint, { lat: 14.4554, lng: -87.6455 }),
+    'https://www.google.com/maps/dir/?api=1&destination=14.4603,-87.64&travelmode=driving&origin=14.4554,-87.6455'
+);
+assert.equal(geo.wazeNavUrl(pickupPoint), 'https://waze.com/ul?ll=14.4603,-87.64&navigate=yes');
+assert.equal(geo.driverExternalNavDestination({ status: 'accepted', origin: 'Parque Central' }), null);
+assert.equal(geo.googleMapsNavUrl({ lat: 0, lng: 0 }), null);
+assert.equal(geo.wazeNavUrl({ lat: 14.46 }), null);
+assert.equal(geo.driverExternalNavDestination({
+    status: 'in_progress',
+    originLat: 14.46,
+    originLng: -87.64,
+    destinationLat: 14.4492,
+    destinationLng: -87.6534,
+}).lat, 14.4492);
+assert.equal(geo.driverExternalNavDestination({
+    status: 'in_progress',
+    destinationLat: 14.4492,
+    destinationLng: -87.6534,
+    additionalStops: [{ lat: 14.452, lng: -87.648, done: false }],
+}).lat, 14.452);
+
+const mapsInit = fs.readFileSync(new URL('../js/maps-init.js', import.meta.url), 'utf8');
+assert.match(mapsInit, /window\.navigateDriverRouteInApp = async \(\) => \{\s*return false;/);
+assert.match(mapsInit, /https:\/\/waze\.com\/ul\?ll=/);
+assert.match(mapsInit, /Este viaje no tiene coordenadas para abrir el mapa/);
+
 console.log('osm map: PASS');

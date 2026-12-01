@@ -113,6 +113,44 @@ function coord(p) {
     return { lat, lng };
 }
 
+/** Coordenada usable. Rechaza vacío, NaN y 0,0. No inventa un punto. */
+export function externalNavLatLng(lat, lng) {
+    const la = Number(lat);
+    const ln = Number(lng);
+    if (!Number.isFinite(la) || !Number.isFinite(ln)) return null;
+    if (Math.abs(la) < 0.00001 && Math.abs(ln) < 0.00001) return null;
+    if (la < -90 || la > 90 || ln < -180 || ln > 180) return null;
+    return { lat: la, lng: ln };
+}
+
+/** Punto del viaje ya guardado: recogida, o el destino (o la parada pendiente). */
+export function driverExternalNavDestination(trip) {
+    if (!trip) return null;
+    const isDest = trip.status === 'in_progress' || (trip.status === 'accepted' && trip.driverArrived);
+    if (isDest) {
+        const stops = Array.isArray(trip.additionalStops) ? trip.additionalStops : [];
+        const pending = stops.find((s) => s && s.done !== true && s.completed !== true);
+        return externalNavLatLng(pending?.lat, pending?.lng)
+            || externalNavLatLng(trip.destinationLat, trip.destinationLng);
+    }
+    return externalNavLatLng(trip.originLat, trip.originLng);
+}
+
+export function googleMapsNavUrl(dest, origin) {
+    const d = externalNavLatLng(dest?.lat, dest?.lng);
+    if (!d) return null;
+    const o = origin ? externalNavLatLng(origin.lat, origin.lng) : null;
+    let url = `https://www.google.com/maps/dir/?api=1&destination=${d.lat},${d.lng}&travelmode=driving`;
+    if (o) url += `&origin=${o.lat},${o.lng}`;
+    return url;
+}
+
+export function wazeNavUrl(dest) {
+    const d = externalNavLatLng(dest?.lat, dest?.lng);
+    if (!d) return null;
+    return `https://waze.com/ul?ll=${d.lat},${d.lng}&navigate=yes`;
+}
+
 function remember(key, value, now) {
     cache.set(key, { value, ts: now });
     return value;
