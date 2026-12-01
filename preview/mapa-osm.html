@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mapa OSM de ejemplo</title>
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.6.1/dist/maplibre-gl.css">
+  <style>
+    html, body { margin: 0; height: 100%; font-family: system-ui, sans-serif; background: #e8e6e0; }
+    #bar { position: absolute; z-index: 5; left: 12px; right: 12px; top: 12px; background: #fff; border-radius: 16px; padding: 12px 14px; box-shadow: 0 8px 24px rgba(0,0,0,.12); }
+    #bar b { display: block; font-size: 15px; }
+    #bar span { color: #475569; font-size: 12px; }
+    #map { position: absolute; inset: 0; }
+    .tag { background: #0f172a; color: #fff; font: 700 11px/1 system-ui; padding: 4px 6px; border-radius: 6px; white-space: nowrap; }
+  </style>
+</head>
+<body>
+  <div id="map"></div>
+  <div id="bar"><b id="title">Pasajero</b><span id="sub">Datos de ejemplo · Comayagua</span></div>
+  <script src="https://unpkg.com/maplibre-gl@5.6.1/dist/maplibre-gl.js"></script>
+  <script type="module">
+    import { drivingRoute } from '/js/osm-geo.js';
+    const vista = new URLSearchParams(location.search).get('vista') || 'pasajero';
+    const pickup = { lat: 14.4603, lng: -87.6400, label: 'Recogida · Parque Central' };
+    const drop = { lat: 14.4492, lng: -87.6534, label: 'Destino · Residencial' };
+    const car = { lat: 14.4554, lng: -87.6455, label: 'Conductor · Carlos' };
+    const title = document.getElementById('title');
+    const sub = document.getElementById('sub');
+    title.textContent = vista === 'conductor' ? 'Conductor en viaje' : 'Pedir viaje';
+    const map = new maplibregl.Map({
+      container: 'map',
+      style: 'https://tiles.openfreemap.org/styles/liberty',
+      center: [pickup.lng, pickup.lat],
+      zoom: 14,
+    });
+    const pin = (p, color) => {
+      const el = document.createElement('div');
+      el.innerHTML = `<div class="tag">${p.label}</div>`;
+      el.style.cursor = 'default';
+      const dot = document.createElement('div');
+      dot.style.cssText = `width:16px;height:16px;border-radius:50%;background:${color};border:2px solid #fff;margin:4px auto 0`;
+      el.appendChild(dot);
+      new maplibregl.Marker({ element: el, anchor: 'bottom' }).setLngLat([p.lng, p.lat]).addTo(map);
+    };
+    map.on('load', async () => {
+      let path = [[pickup.lng, pickup.lat], [-87.646, 14.455], [drop.lng, drop.lat]];
+      let meters = 2800;
+      let secs = 420;
+      try {
+        const route = await drivingRoute(pickup, drop);
+        if (route?.path?.length > 2) {
+          path = route.path.map((p) => [p.lng, p.lat]);
+          meters = route.distanceMeters;
+          secs = Math.round(route.durationMillis / 1000);
+        }
+      } catch (_) {}
+      sub.textContent = `Datos de ejemplo · ${(meters / 1000).toFixed(1)} km · ${Math.max(1, Math.round(secs / 60))} min · OSRM`;
+      map.addSource('ruta', { type: 'geojson', data: { type: 'Feature', geometry: { type: 'LineString', coordinates: path } } });
+      map.addLayer({ id: 'ruta', type: 'line', source: 'ruta', paint: { 'line-color': '#2563eb', 'line-width': 5 } });
+      if (vista === 'conductor') {
+        pin(car, '#16a34a');
+        pin(drop, '#dc2626');
+        map.setCenter([car.lng, car.lat]);
+      } else {
+        pin(pickup, '#2563eb');
+        pin(drop, '#dc2626');
+      }
+      const b = path.reduce((acc, c) => acc.extend(c), new maplibregl.LngLatBounds(path[0], path[0]));
+      map.fitBounds(b, { padding: 70, duration: 0 });
+      window.__mapReady = true;
+    });
+  </script>
+</body>
+</html>

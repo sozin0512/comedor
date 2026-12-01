@@ -7657,7 +7657,7 @@ window.recoverGoogleMapAfterResume = function recoverGoogleMapAfterResume(reason
                 || (window.isDriverNavigating?.() || window.driverNavMode === true ? 'nav' : 'once');
             window._sparseRouteCandidate = null;
 
-            if (mode === 'estimate') {
+            if (mode === 'estimate' && !window.hrOsmActive) {
                 return window.estimateDrivingRoute(o, d);
             }
 

@@ -116,7 +116,18 @@ export function zoneDeliveryStats(trips = []) {
     })).sort((a, b) => b.count - a.count);
 }
 
-const mapSrc = (lat, lng) => `https://maps.google.com/maps?q=${Number(lat).toFixed(6)},${Number(lng).toFixed(6)}&z=15&output=embed`;
+const mapSrc = (lat, lng) => {
+    const root = typeof window === 'undefined' ? null : window;
+    const osm = String(root?.APP_CONFIG?.mapProvider || 'osm').toLowerCase() !== 'google';
+    if (!osm) {
+        return `https://maps.google.com/maps?q=${Number(lat).toFixed(6)},${Number(lng).toFixed(6)}&z=15&output=embed`;
+    }
+    if (typeof root?.hrOsmEmbedSrc === 'function') return root.hrOsmEmbedSrc(lat, lng);
+    const la = Number(lat);
+    const ln = Number(lng);
+    const d = 0.008;
+    return `https://www.openstreetmap.org/export/embed.html?bbox=${(ln - d).toFixed(5)}%2C${(la - d).toFixed(5)}%2C${(ln + d).toFixed(5)}%2C${(la + d).toFixed(5)}&layer=mapnik&marker=${la.toFixed(5)}%2C${ln.toFixed(5)}`;
+};
 const TZ = 'America/Tegucigalpa';
 const when = (ms) => (ms ? new Date(ms).toLocaleString('es-HN', { timeZone: TZ, day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—');
 

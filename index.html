@@ -128,8 +128,21 @@
         window.ensureMapsLoaded = function () {
             if (window.__mapsLoadPromise) return window.__mapsLoadPromise;
             window.__mapsLoadPromise = new Promise(function (resolve) {
+                function mapProvider() {
+                    var cfg = window.APP_CONFIG || {};
+                    if (cfg.mapProvider == null || cfg.mapProvider === '') return 'osm';
+                    return String(cfg.mapProvider).toLowerCase() === 'google' ? 'google' : 'osm';
+                }
+                function loadMapsInit(done) {
+                    if (window.__mapsInitJsLoaded) { done(); return; }
+                    var s1 = document.createElement('script');
+                    s1.src = 'js/maps-init.js?v=' + (window.__HR_BUILD_VERSION__ || '');
+                    s1.onload = function () { window.__mapsInitJsLoaded = true; done(); };
+                    s1.onerror = function () { resolve(); };
+                    document.head.appendChild(s1);
+                }
                 function injectGoogle() {
-                    if (window.google && window.google.maps) {
+                    if (window.google && window.google.maps && !window.hrOsmActive) {
                         try { window.initMap(); } catch (e) {}
                         resolve();
                         return;
@@ -139,7 +152,6 @@
                     var s2 = document.createElement('script');
                     s2.src = 'https://maps.googleapis.com/maps/api/js?key=' + encodeURIComponent(key)
                         + '&libraries=places,marker,routes&callback=initMap&loading=async'
-                        // Textos del mapa en español (antes salían en el idioma del navegador, p. ej. inglés)
                         + '&language=es&region=HN';
                     s2.async = true;
                     s2.crossOrigin = 'anonymous';
@@ -148,7 +160,7 @@
                     var n = 0;
                     var t = setInterval(function () {
                         n += 1;
-                        if (window.gMap || window.mapLoaded || (window.google && window.google.maps)) {
+                        if (window.gMap || window.mapLoaded || (window.google && window.google.maps && !window.hrOsmActive)) {
                             clearInterval(t);
                             resolve();
                         } else if (n > 80) {
@@ -157,15 +169,42 @@
                         }
                     }, 250);
                 }
-                if (window.__mapsInitJsLoaded) {
-                    injectGoogle();
+                function injectOsm() {
+                    if (!document.getElementById('hr-maplibre-css')) {
+                        var css = document.createElement('link');
+                        css.id = 'hr-maplibre-css';
+                        css.rel = 'stylesheet';
+                        css.href = 'https://unpkg.com/maplibre-gl@5.6.1/dist/maplibre-gl.css';
+                        document.head.appendChild(css);
+                    }
+                    var ready = window.maplibregl
+                        ? Promise.resolve()
+                        : new Promise(function (res, rej) {
+                            var s = document.createElement('script');
+                            s.src = 'https://unpkg.com/maplibre-gl@5.6.1/dist/maplibre-gl.js';
+                            s.async = true;
+                            s.onload = res;
+                            s.onerror = rej;
+                            document.head.appendChild(s);
+                        });
+                    ready.then(function () {
+                        return import('./js/osm-google-shim.js?v=' + (window.__HR_BUILD_VERSION__ || ''));
+                    }).then(function () {
+                        loadMapsInit(function () {
+                            try { window.initMap(); } catch (e) {}
+                            resolve();
+                        });
+                    }).catch(function () {
+                        window.__mapsLoadError = true;
+                        resolve();
+                    });
+                }
+                if (mapProvider() === 'google') {
+                    if (window.__mapsInitJsLoaded) injectGoogle();
+                    else loadMapsInit(injectGoogle);
                     return;
                 }
-                var s1 = document.createElement('script');
-                s1.src = 'js/maps-init.js?v=' + (window.__HR_BUILD_VERSION__ || '');
-                s1.onload = function () { window.__mapsInitJsLoaded = true; injectGoogle(); };
-                s1.onerror = function () { resolve(); };
-                document.head.appendChild(s1);
+                injectOsm();
             });
             return window.__mapsLoadPromise;
         };
