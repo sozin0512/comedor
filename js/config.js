@@ -4,7 +4,7 @@
  */
 export const APP_CONFIG = {
     /** Sube este número cada vez que publicas cambios (y el mismo valor en version.json). */
-    appVersion: '2026.10.26.134',
+    appVersion: '2026.10.26.135',
     /** Push nativo Android (auto: google-services.json + paquete APK) */
     androidFcmEnabled: true,
     firebase: {
@@ -21,15 +21,13 @@ export const APP_CONFIG = {
     },
     appId: "comayagua-vip-pro-v4",
     /**
-     * Dónde se guardan los archivos NUEVOS (verificación, documentos del vehículo,
-     * depósitos, logos, productos y el resto de rutas de storage.rules).
-     * 'firebase' hasta que el Worker esté desplegado y probado: la app se comporta igual que hoy.
-     * Para encender R2, cambia solo storageProvider a 'r2' (y sustituye <subdomain> si el deploy
-     * imprimió otro host). Una URL ya guardada de Firebase se sigue leyendo desde Firebase.
+     * Archivos NUEVOS (verificación, documentos del vehículo, depósitos, logos,
+     * productos y el resto de rutas de storage.rules) van a Cloudflare R2.
+     * Una URL ya guardada de Firebase se sigue leyendo desde Firebase.
      */
-    storageProvider: 'firebase',
-    /** URL del Worker. `npx wrangler deploy` imprime el <subdomain> de la cuenta. No se usa mientras storageProvider sea 'firebase'. */
-    storageServiceUrl: 'https://honduraite-storage.<subdomain>.workers.dev',
+    storageProvider: 'r2',
+    /** Worker de URLs firmadas. Sin barra final. */
+    storageServiceUrl: 'https://honduraite-storage.honduraite.workers.dev',
     /** Base pública de logos y productos (bucket honduraite-public), sin barra final. */
     r2PublicUrl: 'https://pub-30e1c6e2fd8545b79eab841f0a255ff1.r2.dev',
     googleMaps: {
