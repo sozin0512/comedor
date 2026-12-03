@@ -187,6 +187,19 @@ export async function deleteStoredObject(pathOrRef) {
     await postService("/v1/objects/delete", { path: pathOrRef });
 }
 
+/**
+ * Avisa al Worker que se creó un viaje, para que suene a los conductores con la app
+ * cerrada (antes lo hacía Cloud Functions). No espera ni falla: si no responde,
+ * el Worker lo revisa solo cada minuto.
+ */
+export function notifyTripCreated(tripId) {
+    const id = String(tripId || "").trim();
+    if (!id) return;
+    postService("/v1/trips/notify-new", { tripId: id }).catch(() => {});
+}
+
+if (typeof window !== "undefined") window.hrNotifyTripCreated = notifyTripCreated;
+
 function mediaAttr(el) {
     if (!el || el.nodeType !== 1 || !el.getAttribute) return "";
     const src = el.getAttribute("src");

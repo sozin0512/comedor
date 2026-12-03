@@ -108,7 +108,7 @@ export function createHandler(deps) {
         return { decoded, actor: actorFrom(decoded, access), access, tokenError: false };
     }
 
-    return async function handler(request) {
+    return async function handler(request, ctx) {
         const cors = new Headers();
         applyCors(cors, request.headers.get('origin'), config.origins);
         const url = new URL(request.url);
@@ -129,6 +129,7 @@ export function createHandler(deps) {
             if (path === '/v1/presign/upload') return await handleUpload(request, cors, body);
             if (path === '/v1/presign/read') return await handleRead(request, cors, body);
             if (path === '/v1/objects/delete') return await handleDelete(request, cors, body);
+            if (path === '/v1/trips/notify-new' && deps.processTripAlert) return await handleTripNotify(request, cors, body, ctx);
             return json(cors, 404, { error: 'not-found', message: 'No existe.' });
         } catch (_) {
             return json(cors, 500, { error: 'internal', message: 'No se pudo preparar el archivo.' });
@@ -215,6 +216,28 @@ export function createHandler(deps) {
             visibility: decision.visibility,
             expiresIn: config.readExpires,
         });
+    }
+
+    /**
+     * La app avisa «creé este viaje»: el aviso a conductores sale enseguida en
+     * segundo plano (el cron lo cubre si esto falla). Solo usuarios con sesión.
+     */
+    async function handleTripNotify(request, cors, body, ctx) {
+        const auth = await who(request);
+        if (auth.tokenError || !auth.actor.signedIn) {
+            return json(cors, 401, { error: 'unauthenticated', message: 'Inicia sesión.' });
+        }
+        const tripId = String(body.tripId || '').trim();
+        if (!/^[A-Za-z0-9_-]{6,64}$/.test(tripId)) {
+            return json(cors, 400, { error: 'bad-request', message: 'Falta el viaje.' });
+        }
+        const work = Promise.resolve().then(() => deps.processTripAlert(tripId)).catch(() => null);
+        if (ctx && typeof ctx.waitUntil === 'function') {
+            ctx.waitUntil(work);
+            return json(cors, 202, { ok: true, queued: true });
+        }
+        const result = await work;
+        return json(cors, 200, { ok: true, result });
     }
 
     async function handleDelete(request, cors, body) {

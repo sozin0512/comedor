@@ -1,32 +1,53 @@
+import { WorkerEntrypoint } from 'cloudflare:workers';
 import { createHandler } from './handler.js';
 import { verifyFirebaseIdToken } from './firebase-token.js';
 import { createRoleLookup } from './firestore.js';
 import { createR2 } from './r2.js';
-import { DEFAULT_ORIGINS } from './origins.js';
-import { DEFAULT_APP_ID } from './permissions.js';
+import { configFromEnv } from './config.js';
+import { getScopedAccessToken } from './google-auth.js';
+import { createFirestoreRest } from './firestore-rest.js';
+import { createTripAlerts } from './trip-alerts.js';
+import { sendJobs } from './fcm.js';
 
-export function configFromEnv(env) {
-    return {
-        appId: String(env.APP_ID || DEFAULT_APP_ID).trim() || DEFAULT_APP_ID,
-        projectId: String(env.FIREBASE_PROJECT_ID || 'comedor-86278').trim(),
-        bucket: String(env.R2_BUCKET || '').trim(),
-        publicBucket: String(env.R2_PUBLIC_BUCKET || '').trim(),
-        publicUrl: String(env.R2_PUBLIC_URL || '').trim().replace(/\/$/, ''),
-        uploadExpires: 900,
-        readExpires: 900,
-        origins: DEFAULT_ORIGINS,
-        accountId: String(env.R2_ACCOUNT_ID || '').trim(),
-        accessKeyId: String(env.R2_ACCESS_KEY_ID || '').trim(),
-        secretAccessKey: String(env.R2_SECRET_ACCESS_KEY || '').trim(),
-        serviceAccountJson: env.FIREBASE_SERVICE_ACCOUNT_JSON || '',
-    };
-}
+export { configFromEnv };
 
 function missingConfig(config) {
     if (!config.accountId || !config.accessKeyId || !config.secretAccessKey) return true;
     if (!config.bucket || !config.publicBucket || !config.publicUrl) return true;
     if (!config.serviceAccountJson) return true;
     return false;
+}
+
+function pushDeps(env) {
+    const config = configFromEnv(env);
+    const getToken = () => getScopedAccessToken(config.serviceAccountJson);
+    return { config, getToken };
+}
+
+/**
+ * Avisos de viaje: cada tanda de ~40 envíos FCM corre en su propia invocación
+ * (enlace del Worker consigo mismo, env.PUSH) para no pasar el límite de
+ * subpeticiones del plan gratis. Sin el enlace, se manda aquí mismo.
+ */
+export function createTripAlertRuntime(env) {
+    const { config, getToken } = pushDeps(env);
+    const fs = createFirestoreRest({ projectId: config.projectId, getToken });
+    const sendBatch = env.PUSH && typeof env.PUSH.sendJobs === 'function'
+        ? (jobs) => env.PUSH.sendJobs(jobs)
+        : (jobs) => sendJobs({ projectId: config.projectId, getToken }, jobs);
+    return createTripAlerts({
+        fs,
+        appId: config.appId,
+        sendBatch,
+        log: (...a) => console.log('[trip-alert]', ...a),
+    });
+}
+
+export class PushSender extends WorkerEntrypoint {
+    async sendJobs(jobs) {
+        const { config, getToken } = pushDeps(this.env);
+        return sendJobs({ projectId: config.projectId, getToken }, Array.isArray(jobs) ? jobs : []);
+    }
 }
 
 export function createRuntime(env) {
@@ -50,6 +71,7 @@ export function createRuntime(env) {
         appId: config.appId,
         serviceAccountJson: config.serviceAccountJson,
     });
+    let alerts = null;
     return createHandler({
         config,
         verifyIdToken: (token) => verifyFirebaseIdToken(token, { projectId: config.projectId }),
@@ -57,14 +79,18 @@ export function createRuntime(env) {
         presignUpload: (opts) => r2.presignUpload(opts),
         presignRead: (opts) => r2.presignRead(opts),
         deleteObject: (opts) => r2.deleteObject(opts),
+        processTripAlert: (tripId) => {
+            alerts = alerts || createTripAlertRuntime(env);
+            return alerts.processTrip(tripId);
+        },
     });
 }
 
 export default {
-    async fetch(request, env) {
+    async fetch(request, env, ctx) {
         try {
             const handler = createRuntime(env);
-            return await handler(request);
+            return await handler(request, ctx);
         } catch (_) {
             return new Response(JSON.stringify({
                 error: 'internal',
@@ -74,5 +100,14 @@ export default {
                 headers: { 'Content-Type': 'application/json; charset=utf-8' },
             });
         }
+    },
+
+    /** Cada minuto: viajes pendientes recientes que todavía nadie avisó. */
+    async scheduled(_event, env, ctx) {
+        if (!env.FIREBASE_SERVICE_ACCOUNT_JSON) return;
+        const alerts = createTripAlertRuntime(env);
+        ctx.waitUntil(alerts.sweep().then((r) => {
+            if (r.length) console.log('[trip-alert] sweep', JSON.stringify(r));
+        }).catch((e) => console.warn('[trip-alert] sweep', e?.message || e)));
     },
 };

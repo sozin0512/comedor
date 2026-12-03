@@ -7574,6 +7574,7 @@ async function createDeliveryTripForOrder(order) {
             await window.advanceSequentialTripOffer(tripRef.id);
         }
     } catch (_) {}
+    try { window.hrNotifyTripCreated?.(tripRef.id); } catch (_) {}
     // Sigue «Listo» hasta que un conductor acepte: el servidor lo pasa a «En camino» (store-order-sync.js).
     await updateDoc(publicDoc('store_orders', order.id), {
         status: 'ready',

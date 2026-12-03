@@ -10,3 +10,13 @@ FIREBASE_PROJECT_ID = "comedor-86278"
 R2_BUCKET = "honduraite-fotos"
 R2_PUBLIC_BUCKET = "honduraite-public"
 R2_PUBLIC_URL = "https://pub-30e1c6e2fd8545b79eab841f0a255ff1.r2.dev"
+
+# Avisos de viaje (etapa 1 de la salida de Cloud Functions).
+[triggers]
+crons = ["* * * * *"]
+
+# Enlace consigo mismo: cada tanda de avisos FCM corre en su propia invocación.
+[[services]]
+binding = "PUSH"
+service = "honduraite-storage"
+entrypoint = "PushSender"
