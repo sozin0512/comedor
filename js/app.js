@@ -4,29 +4,29 @@ import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/
 import {
     isEmailLike, maskEmail, syncAuthPhoneIndex, resolveLoginEmail,
     authErrorMessage, sendPasswordResetForIdentifier
-} from "./auth-credentials.js?v=2026.10.26.141";
+} from "./auth-credentials.js?v=2026.10.26.142";
 import {
     collection, addDoc, onSnapshot, doc, getDoc, setDoc, updateDoc, deleteDoc, deleteField, serverTimestamp,
     arrayUnion, getDocs, getCountFromServer, runTransaction, query, where, orderBy, limit,
     initializeFirestore, persistentLocalCache, persistentMultipleTabManager, memoryLocalCache,
     Timestamp
 } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
-import { APP_CONFIG } from "./config.js?v=2026.10.26.141";
-import { showEnlargedPhoto as sharedShowEnlargedPhoto } from "./photo-viewer.js?v=2026.10.26.141";
+import { APP_CONFIG } from "./config.js?v=2026.10.26.142";
+import { showEnlargedPhoto as sharedShowEnlargedPhoto } from "./photo-viewer.js?v=2026.10.26.142";
 import {
     initMarketDetection, isUsMarket, formatMoney, applyMarketFromCoords,
     getCurrencyCode, isServiceAllowedInMarket, filterTypesForMarket
-} from "./market.js?v=2026.10.26.141";
+} from "./market.js?v=2026.10.26.142";
 import {
     normalizeHondurasPhone, formatHondurasPhone, getWhatsAppLink
-} from "./phone-utils.js?v=2026.10.26.141";
-import { initStorage, resolvePhotoUrl, uploadFile, uploadDataUrl, setStorageAuth, installStoredMediaHydrator } from "./storage.js?v=2026.10.26.141";
+} from "./phone-utils.js?v=2026.10.26.142";
+import { initStorage, resolvePhotoUrl, uploadFile, uploadDataUrl, setStorageAuth, installStoredMediaHydrator } from "./storage.js?v=2026.10.26.142";
 import {
     ensureReferralCode, processReferral, claimPendingReferralRewards,
     getMyReferrals, resolveReferralCodeInput, getPendingReferralCode,
     storeReferralFromURL, showReferralInviteModal, clearPendingReferralCode,
     creditReferralOnFirstTrip, creditReferralSignupBonus, normalizeReferralCode
-} from "./referrals.js?v=2026.10.26.141";
+} from "./referrals.js?v=2026.10.26.142";
 import {
     getZoneConfig, getDefaultZoneId, setActiveServiceZone, initServiceZoneUI, toggleServiceZonePanel, updateServiceZoneSummary,
     resolveServiceZone, tripMatchesZone, tripVisibleToDriver, tripSameCity, getTripCityId,
@@ -41,13 +41,13 @@ import {
     getDepartmentForZone, sameDepartment,
     haversineKm, detectAndSetCityFromGPS,
     setRuntimeCustomZones, normalizeCustomZone, buildZoneSelectOptionsHtml, getRuntimeCustomZones
-} from "./zones.js?v=2026.10.26.141";
+} from "./zones.js?v=2026.10.26.142";
 import {
     initTripNotifications, requestTripNotificationPermission, getNotificationPermission,
     setAndroidNotificationPermissionCache,
     notifyChatMessage, notifyTripEvent, shouldNotifyInBackground, isNotificationSupported,
     triggerSuperFreightVibration, triggerSuperTripVibration
-} from "./trip-notifications.js?v=2026.10.26.141";
+} from "./trip-notifications.js?v=2026.10.26.142";
 window.getNotificationPermission = getNotificationPermission;
 import {
     installNotificationTonesApi,
@@ -69,10 +69,10 @@ import {
     stopPassengerWaitingLoop,
     playPassengerAcceptedTone,
     stopLoopingTone
-} from "./notification-tones.js?v=2026.10.26.141";
+} from "./notification-tones.js?v=2026.10.26.142";
 
 installNotificationTonesApi();
-import { syncStoreOrderAlert, markStoreOrderHandled, stopStoreOrderAlert, bindStoreOrderAudioUnlock } from "./store-order-alert.js?v=2026.10.26.141";
+import { syncStoreOrderAlert, markStoreOrderHandled, stopStoreOrderAlert, bindStoreOrderAudioUnlock } from "./store-order-alert.js?v=2026.10.26.142";
 bindStoreOrderAudioUnlock();
 
 try {
@@ -107,7 +107,7 @@ window.triggerSuperFreightVibration = triggerSuperFreightVibration;
 import {
     initPassengerAlertSettings, syncPassengerAlertSettingsVisibility,
     updatePassengerProximityAlerts, triggerPassengerArrivedAlert, resetPassengerAlertSession
-} from "./passenger-alerts.js?v=2026.10.26.141";
+} from "./passenger-alerts.js?v=2026.10.26.142";
 window.resetPassengerAlertSession = resetPassengerAlertSession;
 window.syncPassengerAlertSettingsVisibility = syncPassengerAlertSettingsVisibility;
 import {
@@ -116,22 +116,22 @@ import {
     isPassengerVerificationPendingReview, hasSubmittedPassengerVerification,
     canStaffApprovePassenger, isMinorProfile, promptPassengerVerificationIfNeeded,
     clearPassengerVerificationPromptDismissed
-} from "./passenger-verification.js?v=2026.10.26.141";
-import { pickPhotoFromCamera, pickPhotoFromGallery, pickPhotoWithSourceChoice, compressDataUrlFromFile } from "./camera-capture.js?v=2026.10.26.141";
-import { remindInstallIfNeeded, renderInstallReminderBanner, isPwaInstalled, isIOS, isIosStandalonePwa, canReceiveBackgroundWebPush, initIOSInstallBanner, showIOSInstallBannerIfNeeded, tryNativeInstall, canTriggerNativeInstall, hideInstallUiForNativeApp, showInstallGuide, isIosNonSafariBrowser } from "./pwa-install.js?v=2026.10.26.141";
-import { initAppUpdateCheck } from "./pwa-update.js?v=2026.10.26.141";
+} from "./passenger-verification.js?v=2026.10.26.142";
+import { pickPhotoFromCamera, pickPhotoFromGallery, pickPhotoWithSourceChoice, compressDataUrlFromFile } from "./camera-capture.js?v=2026.10.26.142";
+import { remindInstallIfNeeded, renderInstallReminderBanner, isPwaInstalled, isIOS, isIosStandalonePwa, canReceiveBackgroundWebPush, initIOSInstallBanner, showIOSInstallBannerIfNeeded, tryNativeInstall, canTriggerNativeInstall, hideInstallUiForNativeApp, showInstallGuide, isIosNonSafariBrowser } from "./pwa-install.js?v=2026.10.26.142";
+import { initAppUpdateCheck } from "./pwa-update.js?v=2026.10.26.142";
 
-import { initFcmPush, initAndroidFcmPush, isAndroidFcmConfigured, ensureAndroidTripWakePermissions, hasSavedWebPushToken, initClosedSessionPushReceiver, refreshAndroidNativePermission, openAndroidNotificationSettings, hasAndroidFcmToken, pingMyPushFromClient, bootWebPushServiceWorker, getThisDevicePushTarget, ensureAndroidPushToken, beginAndroidNotificationPermissionRequest, finishAndroidPermissionRequest, registerAndroidPushNow, prefetchAndroidFcmToken, getAndroidPushRegisterState, resetAndroidPushRegisterFailure, healThisDevicePushToken, verifyThisDevicePushOnServer, checkPushTripStillAvailable, isStalePushTripType, getAndroidPushDiagnostic } from "./fcm-push.js?v=2026.10.26.141";
+import { initFcmPush, initAndroidFcmPush, isAndroidFcmConfigured, ensureAndroidTripWakePermissions, hasSavedWebPushToken, initClosedSessionPushReceiver, refreshAndroidNativePermission, openAndroidNotificationSettings, hasAndroidFcmToken, pingMyPushFromClient, bootWebPushServiceWorker, getThisDevicePushTarget, ensureAndroidPushToken, beginAndroidNotificationPermissionRequest, finishAndroidPermissionRequest, registerAndroidPushNow, prefetchAndroidFcmToken, getAndroidPushRegisterState, resetAndroidPushRegisterFailure, healThisDevicePushToken, verifyThisDevicePushOnServer, checkPushTripStillAvailable, isStalePushTripType, getAndroidPushDiagnostic } from "./fcm-push.js?v=2026.10.26.142";
 import {
     initCrashReporting, showSuggestionModal, showBugReportModal,
     isAppFeedbackAlert, renderAppFeedbackCard
-} from "./feedback.js?v=2026.10.26.141";
+} from "./feedback.js?v=2026.10.26.142";
 import {
     buildUserGreeting, isBirthdayToday, canUseBirthdayFreeTrip,
     isDriverBirthdayNoCommission, getBirthdayCelebrationMessage, getHondurasHoliday,
     getBirthdayBannerDetail, getFirstName, getGenderedBirthdayWord, getHondurasDateParts,
     getClientTripHeadline, getHonduranCompanionTerm
-} from "./greetings.js?v=2026.10.26.141";
+} from "./greetings.js?v=2026.10.26.142";
 import {
     normalizeServiceType, getServiceMeta, calculateServiceFare, calculateFreightFare, formatFreightFareBreakdown,
     driverCanServeTrip, driverTripMismatchMessage,
@@ -149,11 +149,11 @@ import {
     getDisabledServiceTypesForCity, normalizeDisabledServicesByCity, countCitiesWithDisabledServices,
     isMalePassengerMotoRideBlocked, firstAllowedPassengerTripType, DECRETO_91_2012_MSG,
     SERVICE_RATE_IDS, SERVICE_RATE_LABELS
-} from "./service-types.js?v=2026.10.26.141";
+} from "./service-types.js?v=2026.10.26.142";
 import {
     rideCategoryLabel, categoryAvailability, rideCategoryPresenceFields, RIDE_CATEGORY_IDS,
     registeredCardFlags, rideCardIsOff, firstSelectableCard, RIDE_CARD_IDS
-} from "./ride-category-offer.js?v=2026.10.26.141";
+} from "./ride-category-offer.js?v=2026.10.26.142";
 import {
     bookingPrimaryAction,
     serviceStepCopy,
@@ -163,8 +163,8 @@ import {
     shouldQuoteRouteNow,
     scrollDeltaToReveal,
 } from "./booking-primary-action.mjs?v=2026.10.26.104";
-import { extraStopsSurcharge } from "./extra-stops-fare.js?v=2026.10.26.141";
-import { isStoreOrderTrip, isDeliveryTrip, getDeliveryStoreName, getDeliveryRecipientName, getDeliveryStageMeta, getDeliveryChatMessages, getDefaultDeliveryChatChannel, buildDeliveryDualChatTabsHtml, storeOfferBadgesHtml, storeCollectHtml, storeAcceptedPanelHtml, openCancelConfirmModal, STORE_TRIP_CSS, isZoneBillingTrip } from "./store-trip-ui.js?v=2026.10.26.141";
+import { extraStopsSurcharge } from "./extra-stops-fare.js?v=2026.10.26.142";
+import { isStoreOrderTrip, isDeliveryTrip, getDeliveryStoreName, getDeliveryRecipientName, getDeliveryStageMeta, getDeliveryChatMessages, getDefaultDeliveryChatChannel, buildDeliveryDualChatTabsHtml, storeOfferBadgesHtml, storeCollectHtml, storeAcceptedPanelHtml, openCancelConfirmModal, STORE_TRIP_CSS, isZoneBillingTrip } from "./store-trip-ui.js?v=2026.10.26.142";
 window.openCancelConfirmModal = openCancelConfirmModal;
 window.isStoreOrderTrip = isStoreOrderTrip;
 window.isDeliveryTrip = isDeliveryTrip;
@@ -189,23 +189,23 @@ import {
     planNextStoreDeliveryOffer,
     storeExclusiveTurnBadgeHtml,
     usesTimedExclusiveOffer
-} from "./store-delivery-rotation.js?v=2026.10.26.141";
+} from "./store-delivery-rotation.js?v=2026.10.26.142";
 window.isStoreDeliveryTrip = isStoreDeliveryTrip;
 window.rankDriversForStoreDelivery = rankDriversForStoreDelivery;
 window.planNextStoreDeliveryOffer = planNextStoreDeliveryOffer;
 window.isStoreOfferExclusiveActive = isStoreOfferExclusiveActive;
 window.getStoreOfferRemainingSec = getStoreOfferRemainingSec;
 window.storeExclusiveTurnBadgeHtml = storeExclusiveTurnBadgeHtml;
-import { tripCommissionInfo, commissionBreakdownHtml, commissionLineText, hasServerCommission, TRIP_COMMISSION_CSS } from "./trip-commission-view.js?v=2026.10.26.141";
+import { tripCommissionInfo, commissionBreakdownHtml, commissionLineText, hasServerCommission, TRIP_COMMISSION_CSS } from "./trip-commission-view.js?v=2026.10.26.142";
 import {
     resolveServiceAvailability, countOnlineByVehicle, normalizeAvailabilityConfig, getServiceCustomMessage,
     unavailableMessage, AVAIL_SERVICES
-} from "./service-availability.js?v=2026.10.26.141";
-import * as HrAvail from "./service-availability.js?v=2026.10.26.141";
+} from "./service-availability.js?v=2026.10.26.142";
+import * as HrAvail from "./service-availability.js?v=2026.10.26.142";
 import {
     tripWaitChipHtml, sortDriverOffers, isLongWaitPriority, learnClockFromTripSnap,
     injectWaitChipCss, startWaitTicker
-} from "./trip-wait.js?v=2026.10.26.141";
+} from "./trip-wait.js?v=2026.10.26.142";
 import {
     scheduledForMs as schedUiMs,
     formatClock as schedFormatClock,
@@ -227,12 +227,12 @@ import {
     companionVisibility as schedCompanionVisibility,
     isLocking as schedIsLocking,
     ANDROID_NAV as SCHED_ANDROID_NAV
-} from "./scheduled-trip-driver-ui.js?v=2026.10.26.141";
+} from "./scheduled-trip-driver-ui.js?v=2026.10.26.142";
 import {
     isWaitingScheduledTrip,
     pickWaitingScheduledTrip,
     WAITING_LOCK_TOAST
-} from "./scheduled-trip-client-lock.js?v=2026.10.26.141";
+} from "./scheduled-trip-client-lock.js?v=2026.10.26.142";
 import "./passenger-waiting-lock.js?v=2026.10.26.104";
 try { injectWaitChipCss(); startWaitTicker(); } catch (_) {}
 try {
@@ -250,55 +250,55 @@ import {
     applyActiveVehicleToProfile, enrichDriverForVerificationDisplay, buildDriverApprovalFields,
     removeVehicleById, vehicleDupKey, buildVehicleLabel, driverHasPendingVehicleVerification,
     buildDriverVehicleUpdateFields
-} from "./driver-vehicles-v2.js?v=2026.10.26.141";
-import { comfortReviewHtml, normalizeCutoffs } from "./vehicle-categories.js?v=2026.10.26.141";
+} from "./driver-vehicles-v2.js?v=2026.10.26.142";
+import { comfortReviewHtml, normalizeCutoffs } from "./vehicle-categories.js?v=2026.10.26.142";
 import {
     openDriverVehicleWizard, closeDriverVehicleWizard, maybeShowVehicleUpdateNotice,
     renderRideCutoffAdmin, readRideCutoffForm, ensureCss as ensureVehicleWizardCss,
     buildApprovedComfortPatch
-} from "./driver-vehicle-wizard.js?v=2026.10.26.141";
+} from "./driver-vehicle-wizard.js?v=2026.10.26.142";
 import {
     applyFixedRouteFareToPrice, getFixedFaresConfig, setFixedFaresConfig,
     normalizeFixedFaresConfig, normalizePlace, normalizeRoute,
     makePlaceId, makeRouteId, DEFAULT_FIXED_FARES_CONFIG, getComayaguaMinFare
-} from "./route-fixed-fares.js?v=2026.10.26.141";
+} from "./route-fixed-fares.js?v=2026.10.26.142";
 import {
     setCommissionFreeDayConfig, getCommissionFreeDayConfig, normalizeCommissionFreeDayConfig,
     isCommissionFreeDayActive, getCommissionFreeDayStatusText, getRotatingFreeWeekdayLabel,
     getNextWeekFreeWeekdayLabel, isCityInCommissionFreeDayProgram, resolveZoneIdForCommission,
     getDriverFreeWeekdayLabel, getDriverNextWeekFreeWeekdayLabel, isDriverFreeCommissionDayToday,
     resolveDriverIdForCommission
-} from "./commission-free-day.js?v=2026.10.26.141";
+} from "./commission-free-day.js?v=2026.10.26.142";
 import {
     analyzeTrafficFromRoute, buildRouteConditions, getRouteConditions,
     formatConditionsSummary, formatConditionsNote, getAdjustedDurationMinutes
-} from "./route-conditions.js?v=2026.10.26.141";
-import { initTheme, toggleTheme } from "./theme.js?v=2026.10.26.141";
-import { initRoleMenu, onRoleProfileReady, getTrustedStaffRole } from "./role-menu.js?v=2026.10.26.141";
-import { openAccountDeletion, openPrivacyAndAccount } from "./account-deletion-ui.js?v=2026.10.26.141";
-import { showLocationDisclosure, hasLocationDisclosure } from "./location-disclosure.js?v=2026.10.26.141";
-import { formatLempiras } from "./money-format.js?v=2026.10.26.141";
-import { displayPersonName } from "./display-name.js?v=2026.10.26.141";
+} from "./route-conditions.js?v=2026.10.26.142";
+import { initTheme, toggleTheme } from "./theme.js?v=2026.10.26.142";
+import { initRoleMenu, onRoleProfileReady, getTrustedStaffRole } from "./role-menu.js?v=2026.10.26.142";
+import { openAccountDeletion, openPrivacyAndAccount } from "./account-deletion-ui.js?v=2026.10.26.142";
+import { showLocationDisclosure, hasLocationDisclosure } from "./location-disclosure.js?v=2026.10.26.142";
+import { formatLempiras } from "./money-format.js?v=2026.10.26.142";
+import { displayPersonName } from "./display-name.js?v=2026.10.26.142";
 import {
     startDemandHeatmapListener, stopDemandHeatmapListener, refreshDemandHeatmapFromCache
-} from "./demand-heatmap.js?v=2026.10.26.141";
+} from "./demand-heatmap.js?v=2026.10.26.142";
 import {
     startOpsFleetMapListener, stopOpsFleetMapListener, refreshOpsFleetMapFromCache,
     pruneGhostFleetMarkers, mergeFleetFromApprovedDrivers,
     getFleetActiveTripForDriver, removeFleetDriverMarker
-} from "./ops-fleet-map.js?v=2026.10.26.141";
+} from "./ops-fleet-map.js?v=2026.10.26.142";
 import {
     syncLiveTripKeepalive,
     registerLiveTripGpsPulse,
-} from "./live-trip-keepalive.js?v=2026.10.26.141";
-import { isCapacitorNative, isCapacitorAndroid, markCapacitorBodyClasses } from "./capacitor-native.js?v=2026.10.26.141";
+} from "./live-trip-keepalive.js?v=2026.10.26.142";
+import { isCapacitorNative, isCapacitorAndroid, markCapacitorBodyClasses } from "./capacitor-native.js?v=2026.10.26.142";
 import {
     saveUserLogin, clearDriverLogin, loadDriverLogin,
     markSkipDriverAutoLogin, shouldSkipDriverAutoLogin, restoreDriverLoginForm,
     markKeepSession, clearKeepSession, shouldKeepSession,
     markDriverWantedOnline, clearDriverWantedOnline, shouldResumeDriverOnline,
     driverOnlinePreferenceUnset
-} from "./driver-session.js?v=2026.10.26.141";
+} from "./driver-session.js?v=2026.10.26.142";
 import {
     startAndroidSessionKeepalive,
     stopAndroidSessionKeepalive,
@@ -307,7 +307,7 @@ import {
     syncAndroidLiveTripKeepalive,
     bindSessionKeepaliveResume,
     showDriverBackgroundModeModal,
-} from "./session-keepalive.js?v=2026.10.26.141";
+} from "./session-keepalive.js?v=2026.10.26.142";
 
 
 // —— Boot splash: quitar lo antes posible (si un init falla, la UI no debe quedarse colgada)
@@ -397,32 +397,32 @@ const startOpsMapListeners = () => {
     );
     startOpsFleetMapListener(db, appId);
 };
-import { initSozinCopyright, getSozinCopyrightHtml, SOZIN_OWNER, SOZIN_COPYRIGHT_LINE } from "./brand.js?v=2026.10.26.141";
+import { initSozinCopyright, getSozinCopyrightHtml, SOZIN_OWNER, SOZIN_COPYRIGHT_LINE } from "./brand.js?v=2026.10.26.142";
 import {
     getAuthHeroHtml, getAuthCardShell, syncAuthHeroLogos, applyAuthRoleUi
-} from "./auth-ui.js?v=2026.10.26.141";
+} from "./auth-ui.js?v=2026.10.26.142";
 import {
     validateRegistrationAge, isClientTripEligible, isDriverOperationEligible,
     calculateAge, normalizeBirthDate
-} from "./age-verification.js?v=2026.10.26.141";
-import { createVerificationAlert } from "./verification-alerts.js?v=2026.10.26.141";
+} from "./age-verification.js?v=2026.10.26.142";
+import { createVerificationAlert } from "./verification-alerts.js?v=2026.10.26.142";
 import {
     DELIVERY_CATEGORIES, buildTripOptionsFromUI, validateTripOptions,
     formatDriverEtaMessage, getDeliverySlaText, getFavoriteKeys, getFavoriteLabels,
     initTripScheduleUI, updateTripScheduleLabels, setTripScheduleMode,
     getScheduleServiceCopy,
-} from "./trip-experience.js?v=2026.10.26.141";
-import { mountDeliveryWizard, resetDeliveryWizard } from "./delivery-wizard.js?v=2026.10.26.141";
-import { planCancellationNotice } from "./cancel-notice.js?v=2026.10.26.141";
+} from "./trip-experience.js?v=2026.10.26.142";
+import { mountDeliveryWizard, resetDeliveryWizard } from "./delivery-wizard.js?v=2026.10.26.142";
+import { planCancellationNotice } from "./cancel-notice.js?v=2026.10.26.142";
 import {
     getSupportWhatsAppUrl, createSupportTicket, createQuickWeirdReport,
     fetchOpenSupportTickets, resolveSupportTicket,
-} from "./support-tickets.js?v=2026.10.26.141";
-import { initPromotions, getBestClaimedPromoForTrip, resetPromoStripSessionDismiss } from "./promotions.js?v=2026.10.26.141";
+} from "./support-tickets.js?v=2026.10.26.142";
+import { initPromotions, getBestClaimedPromoForTrip, resetPromoStripSessionDismiss } from "./promotions.js?v=2026.10.26.142";
 
-import { initPassengerHome, syncPassengerHomeForRole, showPassengerHomeMenu } from "./passenger-home.js?v=2026.10.26.141";
-import { showDriverSleepGuide, maybeRemindDriverSleepGuide } from "./driver-sleep-guide.js?v=2026.10.26.141";
-import { openGuestForm, guestCreate, claimGuestRequests, getGuestContact } from "./guest-checkout.js?v=2026.10.26.141";
+import { initPassengerHome, syncPassengerHomeForRole, showPassengerHomeMenu } from "./passenger-home.js?v=2026.10.26.142";
+import { showDriverSleepGuide, maybeRemindDriverSleepGuide } from "./driver-sleep-guide.js?v=2026.10.26.142";
+import { openGuestForm, guestCreate, claimGuestRequests, getGuestContact } from "./guest-checkout.js?v=2026.10.26.142";
 
 // ==================== CONFIRMACIÓN IN-APP (reemplaza window.confirm nativo) ====================
 // En el APK (Android WebView) el confirm() nativo bloquea el hilo JS y a veces se queda pegado.
@@ -9800,6 +9800,8 @@ if (document.readyState === 'loading') {
             if (testDriverMode) return true;
             if (!driverId || !t) return false;
             if ((t.declinedDriverIds || []).includes(driverId)) return false;
+            // El conductor bloqueó a este pasajero desde el chat: no le muestro sus viajes.
+            if (t.clientId && driverId === currentUser?.uid && hrBlockedUserIds().includes(String(t.clientId))) return false;
             if (isTripExclusiveActive(t)) {
                 if (t.offeredToDriverId !== driverId) return false;
             } else if (!tripVisibleToDriver(t, {
@@ -40116,7 +40118,13 @@ window.saveSimplePassengerProfile = async () => {
                 }
             }
 
+            const blockedSet = new Set(hrBlockedUserIds());
+            let hiddenBlocked = 0;
             msgs.forEach(msg => {
+                if (msg?.sender && msg.sender !== myChatId && blockedSet.has(String(msg.sender))) {
+                    hiddenBlocked += 1;
+                    return;
+                }
                 const div = document.createElement('div');
                 const isSystemRoute = msg.type === 'system_route_change' || msg.action === 'reload_route';
                 const isMe = !isSystemRoute && msg.sender === myChatId;
@@ -40148,12 +40156,125 @@ window.saveSimplePassengerProfile = async () => {
                 }
                 container.appendChild(div);
             });
+            if (hiddenBlocked > 0) {
+                const note = document.createElement('div');
+                note.className = 'text-center text-[11px] font-bold text-slate-500 py-2 px-2';
+                note.textContent = `Bloqueaste a esta persona: ${hiddenBlocked === 1 ? '1 mensaje oculto' : `${hiddenBlocked} mensajes ocultos`}. Si necesitás ayuda con el viaje, escribí a soporte.`;
+                container.appendChild(note);
+            }
 
             // Auto scroll al final
             setTimeout(() => {
                 container.scrollTop = container.scrollHeight;
             }, 50);
         }
+
+        /** Personas que este usuario bloqueó (perfil privado). Política de Google Play: contenido de usuarios. */
+        function hrBlockedUserIds() {
+            const raw = window.userProfile?.blockedUserIds;
+            return Array.isArray(raw) ? raw.map(String).filter(Boolean) : [];
+        }
+        window.hrBlockedUserIds = hrBlockedUserIds;
+
+        /** Del chat del viaje: con quién hablo (el otro lado del viaje). */
+        function hrChatCounterpart(trip) {
+            const me = currentUser?.uid;
+            if (!trip || !me) return null;
+            if (trip.clientId === me) {
+                return trip.driverId ? { uid: trip.driverId, name: trip.driverName || 'el conductor', role: 'driver' } : null;
+            }
+            if (trip.driverId === me || trip.merchantId === me) {
+                return trip.clientId ? { uid: trip.clientId, name: trip.clientName || 'el pasajero', role: 'client' } : null;
+            }
+            return null;
+        }
+
+        window.hrOpenChatSafety = () => {
+            const trip = activeTrip || window.currentActiveTripData;
+            const other = hrChatCounterpart(trip);
+            if (!other) {
+                window.showToast?.('No hay otra persona en este chat todavía.', 'info');
+                return;
+            }
+            const already = hrBlockedUserIds().includes(String(other.uid));
+            document.getElementById('hr-chat-safety')?.remove();
+            const modal = document.createElement('div');
+            modal.id = 'hr-chat-safety';
+            modal.className = 'fixed inset-0 bg-black/70 z-[47000] flex items-end sm:items-center justify-center p-3';
+            modal.innerHTML = `
+                <div class="bg-white rounded-3xl w-full max-w-md p-5" role="dialog" aria-modal="true" aria-labelledby="hr-chat-safety-title">
+                    <h3 id="hr-chat-safety-title" class="font-black text-lg mb-1"><i class="fas fa-flag text-red-600"></i> Reportar o bloquear</h3>
+                    <p class="text-sm text-gray-600 mb-3">Sobre <b>${escapeViewerText(other.name)}</b>. Un supervisor revisa cada reporte.</p>
+                    <select id="hr-chat-safety-reason" class="w-full border border-gray-300 rounded-2xl p-3 text-sm mb-2">
+                        <option value="ofensivo">Mensajes ofensivos o acoso</option>
+                        <option value="amenaza">Amenazas o conducta peligrosa</option>
+                        <option value="fraude">Cobro indebido o intento de fraude</option>
+                        <option value="spam">Spam o publicidad</option>
+                        <option value="otro">Otro</option>
+                    </select>
+                    <textarea id="hr-chat-safety-text" maxlength="600" class="w-full border border-gray-300 rounded-2xl p-3 h-24 text-sm" placeholder="Cuéntanos qué pasó (opcional)"></textarea>
+                    <div class="flex flex-col gap-2 mt-3">
+                        <button type="button" data-safety="report" class="w-full py-3 bg-red-600 text-white font-black rounded-2xl text-sm">Enviar reporte</button>
+                        ${already ? '' : `<button type="button" data-safety="block" class="w-full py-3 bg-slate-900 text-white font-black rounded-2xl text-sm">Bloquear y reportar</button>`}
+                        <button type="button" data-safety="close" class="w-full py-3 rounded-2xl border font-bold text-sm">Cancelar</button>
+                    </div>
+                    <p class="text-[10px] text-gray-500 mt-3">Al bloquear dejas de ver sus mensajes y no te volverán a emparejar con esta persona. El viaje actual sigue; si estás en peligro llama al 911.</p>
+                </div>`;
+            document.body.appendChild(modal);
+            modal.addEventListener('click', (ev) => {
+                const act = ev.target?.closest?.('[data-safety]')?.dataset.safety;
+                if (ev.target === modal || act === 'close') { modal.remove(); return; }
+                if (act === 'report' || act === 'block') {
+                    ev.target.closest('button').disabled = true;
+                    window.hrSubmitChatSafety(trip, other, act === 'block').finally(() => modal.remove());
+                }
+            });
+        };
+
+        window.hrSubmitChatSafety = async (trip, other, block) => {
+            const reason = document.getElementById('hr-chat-safety-reason')?.value || 'otro';
+            const text = (document.getElementById('hr-chat-safety-text')?.value || '').trim().slice(0, 600);
+            const chat = Array.isArray(trip?.chat) ? trip.chat : (Array.isArray(trip?.messages) ? trip.messages : []);
+            const recent = chat.slice(-20).map((m) => ({
+                sender: String(m?.sender || ''),
+                senderName: String(m?.senderName || '').slice(0, 60),
+                text: String(m?.text || '').slice(0, 400),
+                time: Number(m?.time) || null,
+            }));
+            try {
+                await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'reports'), {
+                    tripId: trip?.id || null,
+                    type: 'chat_report',
+                    reason,
+                    text: text || `Reporte desde el chat (${reason}).`,
+                    reportedBy: currentUser.uid,
+                    reportedByName: window.userProfile?.name || '',
+                    reportedUserId: other.uid,
+                    reportedUserName: other.name || '',
+                    reportedUserRole: other.role,
+                    blocked: !!block,
+                    clientId: trip?.clientId || null,
+                    driverId: trip?.driverId || null,
+                    clientName: trip?.clientName || null,
+                    driverName: trip?.driverName || null,
+                    chatExcerpt: recent,
+                    createdAt: serverTimestamp(),
+                });
+                if (block) {
+                    await updateDoc(doc(db, 'artifacts', appId, 'users', currentUser.uid, 'profile', 'data'), {
+                        blockedUserIds: arrayUnion(String(other.uid)),
+                    });
+                    const list = new Set(hrBlockedUserIds());
+                    list.add(String(other.uid));
+                    if (window.userProfile) window.userProfile.blockedUserIds = [...list];
+                    try { renderChat(trip?.chat || trip?.messages || []); } catch (_) {}
+                }
+                window.showToast?.(block ? 'Bloqueado y reportado. Un supervisor lo revisará.' : 'Reporte enviado. Un supervisor lo revisará.', 'success');
+            } catch (e) {
+                console.warn('hrSubmitChatSafety', e?.message || e);
+                window.showToast?.('No se pudo enviar. Intenta de nuevo.', 'error');
+            }
+        };
 
         window.renderDriverPayoutCard = (driver, owed, stats) => {
             const bank = driver.payoutBank || 'Sin banco';
@@ -43689,7 +43810,8 @@ window.cancelSetupAndLogout = () => {
                     createdAt: serverTimestamp(),
                     chat: [],
                     viewedBy: {},
-                    declinedDriverIds: [],
+                    // Conductores que el pasajero bloqueó: no les llega el viaje (app ni aviso push).
+                    declinedDriverIds: hrBlockedUserIds(),
                     offeredToDriverId: null,
                     preferredDriverId: preferredDriverId || null,
                     // Siempre sellar regateo en el viaje (no depender solo de la cloud)
