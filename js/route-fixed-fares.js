@@ -383,9 +383,24 @@ function pointNearPlace(lat, lng, place) {
     return Number.isFinite(d) && d <= (place.radiusKm || 3);
 }
 
+/**
+ * El texto solo cuenta si no hay coordenadas o si el punto está cerca del lugar.
+ * Antes «Aeropuerto Internacional Toncontín» (Tegucigalpa) cobraba los L.300 de
+ * Palmerola: «aeropuerto» / «internacional» bastaban aunque estuviera a 60+ km.
+ */
+const TEXT_MATCH_MAX_KM = 25;
+
+function textMatchNearEnough(lat, lng, place) {
+    if (lat == null || lng == null || !Number.isFinite(Number(lat)) || !Number.isFinite(Number(lng))) return true;
+    if (place?.lat == null || place?.lng == null) return true;
+    const d = haversineKm(Number(lat), Number(lng), place.lat, place.lng);
+    return !Number.isFinite(d) || d <= Math.max(TEXT_MATCH_MAX_KM, (place.radiusKm || 3) * 2);
+}
+
 function matchesPlace(lat, lng, text, place) {
     if (!place || place.enabled === false) return false;
-    return pointNearPlace(lat, lng, place) || textMatchesPlace(text, place);
+    if (pointNearPlace(lat, lng, place)) return true;
+    return textMatchesPlace(text, place) && textMatchNearEnough(lat, lng, place);
 }
 
 function isPassengerService(type) {
@@ -649,7 +664,8 @@ export function resolveFixedRouteFare({
         && (p.fixedPrice || 0) > 0
         && (p.id === 'airport' || /palmerola|aeropuerto/i.test(p.name || ''))
     );
-    if (airportPlace && textMatchesPlace(blob, airportPlace)) {
+    if (airportPlace && textMatchesPlace(blob, airportPlace)
+        && (textMatchNearEnough(originLat, originLng, airportPlace) || textMatchNearEnough(destLat, destLng, airportPlace))) {
         const already = candidates.some((c) => c.ruleId === `place:${airportPlace.id}` || c.ruleId === `place:${airportPlace.id}:text`);
         if (!already) {
             candidates.push({
