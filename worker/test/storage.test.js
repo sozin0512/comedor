@@ -13,7 +13,7 @@ import {
 } from '../src/firestore.js';
 import { AwsClient } from 'aws4fetch';
 import { createR2, presignUrl } from '../src/r2.js';
-import { configFromEnv } from '../src/index.js';
+import { configFromEnv } from '../src/config.js';
 import { DEFAULT_ORIGINS } from '../src/origins.js';
 
 const APP = 'comayagua-vip-pro-v4';
