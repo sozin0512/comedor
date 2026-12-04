@@ -392,6 +392,33 @@ function stopAllPooledAudio(exceptUrl = null) {
     } catch (_) {}
 }
 
+/**
+ * Tonos cuyo archivo no carga (p. ej. Firebase Storage responde 402 con la facturación
+ * de Google apagada). Para esos se usa el tono de fábrica del evento: antes no sonaba nada.
+ */
+const brokenToneUrls = new Set();
+function markToneUrlBroken(url) {
+    if (!url || brokenToneUrls.has(url)) return;
+    brokenToneUrls.add(url);
+    try { console.warn('[tonos] archivo no disponible, se usa el tono de fábrica:', String(url).slice(0, 90)); } catch (_) {}
+}
+export function isToneUrlBroken(url) {
+    return !!url && brokenToneUrls.has(url);
+}
+function watchAudioLoad(audio, url) {
+    try {
+        audio.addEventListener('error', () => markToneUrlBroken(url), { once: true });
+    } catch (_) {}
+    return audio;
+}
+/** Comprueba una vez cada archivo de tono personalizado (sin reproducirlo). */
+function probeToneUrl(url) {
+    if (!url || brokenToneUrls.has(url) || typeof fetch !== 'function') return;
+    fetch(url, { mode: 'cors', credentials: 'omit', cache: 'force-cache' })
+        .then((res) => { if (!res.ok) markToneUrlBroken(url); })
+        .catch(() => {});
+}
+
 async function warmHtmlAudio(url) {
     if (!url) return null;
     // Ya precalentado: no volver a play() (eso es lo que hacía sonar TODOS los tonos en web)
@@ -406,6 +433,7 @@ async function warmHtmlAudio(url) {
             audio.playsInline = true;
             audio.setAttribute('playsinline', 'true');
             audio.setAttribute('webkit-playsinline', 'true');
+            watchAudioLoad(audio, url);
             audio.src = url;
             unlockedAudioPool.set(url, audio);
         }
@@ -445,7 +473,7 @@ async function prefetchDecodeBuffer(url) {
         const ctx = await resumeAudioContext();
         if (!ctx) return null;
         const res = await fetch(url, { mode: 'cors', credentials: 'omit', cache: 'force-cache' });
-        if (!res.ok) return null;
+        if (!res.ok) { markToneUrlBroken(url); return null; }
         const ab = await res.arrayBuffer();
         const buf = await ctx.decodeAudioData(ab.slice(0));
         decodedBufferCache.set(url, buf);
@@ -681,9 +709,11 @@ export function applyRemoteToneConfig(remote = {}) {
                 audio.playsInline = true;
                 audio.muted = true;
                 audio.volume = 0;
+                watchAudioLoad(audio, t.url);
                 audio.src = t.url;
                 unlockedAudioPool.set(t.url, audio);
             } catch (_) {}
+            probeToneUrl(t.url);
         });
     } catch (_) {}
 return {
@@ -696,8 +726,13 @@ export function getEventToneId(eventId, platform = platformKey()) {
     const prefs = loadTonePrefs();
     const map = prefs[platform] || defaultMapForPlatform(platform);
     const id = map[eventId] || defaultMapForPlatform(platform)[eventId] || 'soft_ding';
-    if (getToneById(id)) return id;
-    return defaultMapForPlatform(platform)[eventId] || 'soft_ding';
+    const tone = getToneById(id);
+    if (tone && !(tone.url && brokenToneUrls.has(tone.url))) return id;
+    // Tono borrado o con archivo que no carga: el de fábrica para este evento.
+    const fallback = defaultMapForPlatform(platform)[eventId] || 'soft_ding';
+    const fbTone = getToneById(fallback);
+    if (fbTone && !(fbTone.url && brokenToneUrls.has(fbTone.url))) return fallback;
+    return 'soft_ding';
 }
 
 function playNotes(notes = [], ctxOverride = null) {
@@ -760,7 +795,7 @@ function playDecodedBuffer(buffer) {
 }
 
 function playFileUrl(url) {
-    if (!url) return false;
+    if (!url || brokenToneUrls.has(url)) return false;
     stopAllPooledAudio(url);
 
     // 1) Buffer Web Audio ya decodificado (más fiable que <audio> en Safari tras unlock)
@@ -790,6 +825,7 @@ function playFileUrl(url) {
             audio.playsInline = true;
             audio.setAttribute('playsinline', 'true');
             audio.setAttribute('webkit-playsinline', 'true');
+            watchAudioLoad(audio, url);
             audio.src = url;
             unlockedAudioPool.set(url, audio);
         }
