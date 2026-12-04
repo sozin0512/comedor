@@ -198,7 +198,33 @@ export function notifyTripCreated(tripId) {
     postService("/v1/trips/notify-new", { tripId: id }).catch(() => {});
 }
 
-if (typeof window !== "undefined") window.hrNotifyTripCreated = notifyTripCreated;
+const tripEventTimers = new Map();
+
+/**
+ * Avisa al Worker que este usuario cambió un viaje (aceptó, ofertó, llegó, chat,
+ * canceló…). El Worker compara con lo que ya avisó y manda el push a la otra
+ * parte. Varios cambios seguidos del mismo viaje van en un solo aviso.
+ */
+export function notifyTripChanged(tripId) {
+    const id = String(tripId || "").trim();
+    if (!/^[A-Za-z0-9_-]{6,64}$/.test(id)) return;
+    clearTimeout(tripEventTimers.get(id));
+    tripEventTimers.set(id, setTimeout(() => {
+        tripEventTimers.delete(id);
+        postService("/v1/trips/notify-event", { tripId: id }).catch(() => {});
+    }, 600));
+}
+
+/** Ruta de Firestore → id del viaje, o "" si no es un viaje. */
+export function tripIdFromPath(path) {
+    const m = /(?:^|\/)public\/data\/trips\/([^/]+)$/.exec(String(path || ""));
+    return m ? m[1] : "";
+}
+
+if (typeof window !== "undefined") {
+    window.hrNotifyTripCreated = notifyTripCreated;
+    window.hrNotifyTripChanged = notifyTripChanged;
+}
 
 function mediaAttr(el) {
     if (!el || el.nodeType !== 1 || !el.getAttribute) return "";

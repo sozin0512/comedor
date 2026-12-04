@@ -1,5 +1,14 @@
 /** Runtime conductor: llegada a origen/destino. Se carga tras el login de conductor. */
-import { doc, updateDoc, serverTimestamp } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
+import { doc, updateDoc as fsUpdateDoc, serverTimestamp } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
+
+/** Después de cambiar un viaje, el Worker avisa por push a la otra parte (ver storage.js). */
+function updateDoc(ref, ...args) {
+    return fsUpdateDoc(ref, ...args).then((r) => {
+        const m = /(?:^|\/)public\/data\/trips\/([^/]+)$/.exec(String(ref?.path || ''));
+        if (m) window.hrNotifyTripChanged?.(m[1]);
+        return r;
+    });
+}
 
 export function installDriverRuntime() {
     if (window.__hrDriverRuntime) return;

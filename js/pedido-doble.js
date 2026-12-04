@@ -6,7 +6,16 @@
  *   Cada pedido tiene su «Pedido entregado» (el último usa el cierre normal: calificación, cobro por zona).
  * - Cancelación: el otro sigue como pedido normal; si ya lo recogió, «Devuelto al negocio».
  */
-import { doc, onSnapshot, updateDoc, serverTimestamp } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
+import { doc, onSnapshot, updateDoc as fsUpdateDoc, serverTimestamp } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
+
+/** Después de cambiar un viaje, el Worker avisa por push a la otra parte (ver storage.js). */
+function updateDoc(ref, ...args) {
+    return fsUpdateDoc(ref, ...args).then((r) => {
+        const m = /(?:^|\/)public\/data\/trips\/([^/]+)$/.exec(String(ref?.path || ''));
+        if (m) window.hrNotifyTripChanged?.(m[1]);
+        return r;
+    });
+}
 import { pdCanPair, pdPriority, pdIsZone, pdDeliveryOrder, PD_PRIORITY_SEC, PD_DEST_NEAR_KM, PD_DETOUR_MAX_KM } from './pedido-doble-rules.js?v=2026.10.26.59';
 
 const W = window;

@@ -1979,6 +1979,7 @@ async function staffCancelTrip(t, reason) {
                 lastDriverId: t.driverId || t.lastDriverId || null, lastDriverName: t.driverName || t.lastDriverName || null,
                 offeredToDriverId: null, offeredToDriverName: null, candidateDriverIds: [], offerSentAt: null
             });
+            window.hrNotifyTripChanged?.(t.id);
             const msg = reason ? `HonduRaite canceló tu viaje. Motivo: ${reason}` : 'HonduRaite canceló tu viaje.';
             if (t.clientId && !String(t.clientId).startsWith('guest_')) {
                 const nref = fs.doc(fs.collection(DEPS.db, 'artifacts', DEPS.appId, 'public', 'data', 'notifications'));
