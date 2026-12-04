@@ -15,10 +15,12 @@ import {
 export const FCM_INVALID_CODES = new Set(['UNREGISTERED', 'INVALID_ARGUMENT', 'NOT_FOUND', 'SENDER_ID_MISMATCH']);
 const RETRYABLE = new Set(['UNAVAILABLE', 'INTERNAL', 'QUOTA_EXCEEDED', 'RESOURCE_EXHAUSTED']);
 
-function clickLinkFor(type, data) {
+function clickLinkFor(type, data, openNotifications) {
     if (type === 'trip_offer' || type === 'ride_demand_alert' || data.openDriver === 'true') return '/#driver';
-    if (data.openPassenger === 'true' || data.openClient === 'true') return '/#client';
-    return '/#notifications';
+    if (type === 'passenger_counter') return '/#driver';
+    if (type === 'driver_bid' || type === 'trip_accepted' || type === 'trip_arrived'
+        || data.openPassenger === 'true' || data.openClient === 'true') return '/#client';
+    return openNotifications ? '/#notifications' : '/';
 }
 
 /** Mensaje base (sin token) igual al del servidor viejo. */
@@ -30,7 +32,7 @@ export function buildPushMessage({ title, body, data = {} }) {
             && data.openClient !== 'true' && !isHonduRideAlertType(type) && type !== 'chat');
     const safeTitle = String(title || 'HonduRaite').slice(0, 80) || 'HonduRaite';
     const safeBody = String(body || 'Tienes un aviso nuevo.').slice(0, 180) || 'Tienes un aviso nuevo.';
-    const clickUrl = absolutePushClickUrl(clickLinkFor(type, data));
+    const clickUrl = absolutePushClickUrl(clickLinkFor(type, data, openNotifications));
     const isTripOffer = type === 'trip_offer' || type === 'ride_demand_alert'
         || type === 'freight_trip_alert' || type === 'trip_price_boost';
     const ttlS = isTripOffer ? TRIP_OFFER_PUSH_TTL_S : 3600;
@@ -51,7 +53,9 @@ export function buildPushMessage({ title, body, data = {} }) {
     if (data.tag) webNotification.tag = String(data.tag);
 
     const android = { priority: 'HIGH', ttl: `${ttlS}s`, direct_boot_ok: true };
-    if (data.tripId) android.collapse_key = `trip-${String(data.tripId).slice(0, 40)}`;
+    // Solo avisos de viaje para el conductor se pisan entre sí (como el servidor viejo);
+    // chat, aceptado, llegó… no deben borrar al anterior si el teléfono estaba sin red.
+    if (data.tripId && (isTripOffer || data.openDriver === 'true')) android.collapse_key = `trip-${String(data.tripId).slice(0, 40)}`;
 
     const message = {
         data: dataFields,

@@ -20,3 +20,8 @@ crons = ["* * * * *"]
 binding = "PUSH"
 service = "honduraite-storage"
 entrypoint = "PushSender"
+
+# Registros del Worker (para ver errores de los avisos en el panel de Cloudflare).
+[observability]
+enabled = true
+head_sampling_rate = 1

@@ -7,6 +7,7 @@ import { configFromEnv } from './config.js';
 import { getScopedAccessToken } from './google-auth.js';
 import { createFirestoreRest } from './firestore-rest.js';
 import { createTripAlerts } from './trip-alerts.js';
+import { createTripEvents } from './trip-events.js';
 import { sendJobs } from './fcm.js';
 
 export { configFromEnv };
@@ -43,6 +44,17 @@ export function createTripAlertRuntime(env) {
     });
 }
 
+export function createTripEventsRuntime(env) {
+    const { config, getToken } = pushDeps(env);
+    const fs = createFirestoreRest({ projectId: config.projectId, getToken });
+    return createTripEvents({
+        fs,
+        appId: config.appId,
+        sendBatch: (jobs) => sendJobs({ projectId: config.projectId, getToken }, jobs),
+        log: (...a) => console.log('[trip-event]', ...a),
+    });
+}
+
 export class PushSender extends WorkerEntrypoint {
     async sendJobs(jobs) {
         const { config, getToken } = pushDeps(this.env);
@@ -72,6 +84,7 @@ export function createRuntime(env) {
         serviceAccountJson: config.serviceAccountJson,
     });
     let alerts = null;
+    let events = null;
     return createHandler({
         config,
         verifyIdToken: (token) => verifyFirebaseIdToken(token, { projectId: config.projectId }),
@@ -81,7 +94,12 @@ export function createRuntime(env) {
         deleteObject: (opts) => r2.deleteObject(opts),
         processTripAlert: (tripId) => {
             alerts = alerts || createTripAlertRuntime(env);
-            return alerts.processTrip(tripId);
+            // Sin esperar aquí: el VIP (18 s) lo avisa el cron del minuto siguiente.
+            return alerts.processTrip(tripId, { allowWait: false });
+        },
+        processTripEvent: (tripId, caller) => {
+            events = events || createTripEventsRuntime(env);
+            return events.processTripEvent(tripId, caller);
         },
     });
 }

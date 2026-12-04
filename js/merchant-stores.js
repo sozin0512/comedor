@@ -10,9 +10,18 @@
  * - Al marcar "listo" se crea un viaje delivery solo del vehículo que eligió el cliente.
  */
 import {
-    collection, addDoc, onSnapshot, doc, getDoc, setDoc, updateDoc,
+    collection, addDoc, onSnapshot, doc, getDoc, setDoc, updateDoc as fsUpdateDoc,
     serverTimestamp, query, where, orderBy, limit, getDocs, deleteDoc, runTransaction, Timestamp, arrayUnion, increment
 } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
+
+/** Después de cambiar un viaje, el Worker avisa por push a la otra parte (ver storage.js). */
+function updateDoc(ref, ...args) {
+    return fsUpdateDoc(ref, ...args).then((r) => {
+        const m = /(?:^|\/)public\/data\/trips\/([^/]+)$/.exec(String(ref?.path || ''));
+        if (m) window.hrNotifyTripChanged?.(m[1]);
+        return r;
+    });
+}
 import { calculateServiceFare, getServiceMeta } from './service-types.js?v=2026.10.26.59';
 import { orderWaitChipHtml, tripWaitChipHtml, tsMs as waitTsMs } from './trip-wait.js?v=2026.10.26.59';
 import {

@@ -130,6 +130,7 @@ export function createHandler(deps) {
             if (path === '/v1/presign/read') return await handleRead(request, cors, body);
             if (path === '/v1/objects/delete') return await handleDelete(request, cors, body);
             if (path === '/v1/trips/notify-new' && deps.processTripAlert) return await handleTripNotify(request, cors, body, ctx);
+            if (path === '/v1/trips/notify-event' && deps.processTripEvent) return await handleTripEvent(request, cors, body, ctx);
             return json(cors, 404, { error: 'not-found', message: 'No existe.' });
         } catch (_) {
             return json(cors, 500, { error: 'internal', message: 'No se pudo preparar el archivo.' });
@@ -232,6 +233,29 @@ export function createHandler(deps) {
             return json(cors, 400, { error: 'bad-request', message: 'Falta el viaje.' });
         }
         const work = Promise.resolve().then(() => deps.processTripAlert(tripId)).catch(() => null);
+        if (ctx && typeof ctx.waitUntil === 'function') {
+            ctx.waitUntil(work);
+            return json(cors, 202, { ok: true, queued: true });
+        }
+        const result = await work;
+        return json(cors, 200, { ok: true, result });
+    }
+
+    /**
+     * La app avisa «cambié este viaje» (aceptó, ofertó, llegó, chat…). El Worker
+     * compara con lo último que avisó y manda solo lo nuevo, a la otra parte.
+     */
+    async function handleTripEvent(request, cors, body, ctx) {
+        const auth = await who(request);
+        if (auth.tokenError || !auth.actor.signedIn) {
+            return json(cors, 401, { error: 'unauthenticated', message: 'Inicia sesión.' });
+        }
+        const tripId = String(body.tripId || '').trim();
+        if (!/^[A-Za-z0-9_-]{6,64}$/.test(tripId)) {
+            return json(cors, 400, { error: 'bad-request', message: 'Falta el viaje.' });
+        }
+        const caller = { uid: auth.actor.uid, staff: auth.actor.staff === true || auth.actor.admin === true };
+        const work = Promise.resolve().then(() => deps.processTripEvent(tripId, caller)).catch(() => null);
         if (ctx && typeof ctx.waitUntil === 'function') {
             ctx.waitUntil(work);
             return json(cors, 202, { ok: true, queued: true });

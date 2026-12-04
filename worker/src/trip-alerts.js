@@ -33,6 +33,7 @@ const DRIVER_CACHE_MS = 2 * 60 * 1000;
 const VIP_WAIT_MS = 18 * 1000;
 export const TOKENS_PER_BATCH = 40;
 const MAX_RECIPIENTS = 400;
+const MAX_TRIES = 3;
 
 function timeMs(v) {
     if (!v) return 0;
@@ -63,6 +64,7 @@ export function tripAlertPlan(trip, nowMs = Date.now()) {
         return { mode: 'offered', driverId: String(trip.offeredToDriverId) };
     }
     if (trip.eligibleDriverAlertSent) return null;
+    if ((Number(trip.workerAlertTries) || 0) >= MAX_TRIES) return null;
     const claimAt = Number(trip.workerAlertClaimAtMs) || 0;
     if (claimAt && nowMs - claimAt < CLAIM_STALE_MS) return null;
     // VIP: la app esconde el viaje hasta 20 s mientras «elige al más cercano».
@@ -210,6 +212,26 @@ export function createTripAlerts({ fs, appId, sendBatch, dryRun = false, log = (
         const path = `${pub}/trips/${tripId}`;
         const claimed = dryRun || await fs.patchDoc(path, { workerAlertClaimAtMs: Date.now() }, { updateTime: snap.updateTime });
         if (!claimed) return { skipped: 'claimed-elsewhere' };
+        const startedAt = Date.now();
+        try {
+            return await notifyAllClaimed(tripId, snap, startedAt);
+        } catch (e) {
+            const msg = String(e?.message || e).slice(0, 200);
+            log('notifyAll error', tripId, msg);
+            // Soltar el reclamo para que el cron lo intente otra vez (máx. MAX_TRIES).
+            if (!dryRun) {
+                await fs.patchDoc(path, {
+                    workerAlertClaimAtMs: 0,
+                    workerAlertError: msg,
+                    workerAlertTries: (Number(snap.data.workerAlertTries) || 0) + 1,
+                }).catch(() => {});
+            }
+            return { tripId, error: msg };
+        }
+    }
+
+    async function notifyAllClaimed(tripId, snap, startedAt) {
+        const path = `${pub}/trips/${tripId}`;
         const trip = snap.data;
         let rideCutoffs = null;
         if (trip.rideCategory) {
@@ -247,6 +269,7 @@ export function createTripAlerts({ fs, appId, sendBatch, dryRun = false, log = (
             eligibleDriverDeptAlertZone: zone,
             eligibleDriverDeptAlertDepartment: getDepartmentForZone(zone) || null,
             eligibleDriverAlertBy: 'worker',
+            eligibleDriverAlertMs: Date.now() - startedAt,
         };
         if (ids.length) {
             patch.alertNotifiedDriverIds = union(trip.alertNotifiedDriverIds, ids);
@@ -254,7 +277,7 @@ export function createTripAlerts({ fs, appId, sendBatch, dryRun = false, log = (
             if (okIds.length) patch.alertFcmOkDriverIds = union(trip.alertFcmOkDriverIds, okIds);
             if (noTokIds.length) patch.alertNoTokenDriverIds = union(trip.alertNoTokenDriverIds, noTokIds);
         }
-        if (!dryRun) await fs.patchDoc(path, patch).catch((e) => log('patch', e?.message || e));
+        if (!dryRun) await fs.patchDoc(path, patch);
         const summary = { tripId, dryRun, zone, city: cityList.length, nearby: nearbyList.length, pushed: okIds.length, noToken: noTokIds.length };
         log('notifyAll', JSON.stringify(summary));
         return summary;
