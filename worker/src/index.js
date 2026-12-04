@@ -97,9 +97,14 @@ export function createRuntime(env) {
             // Sin esperar aquí: el VIP (18 s) lo avisa el cron del minuto siguiente.
             return alerts.processTrip(tripId, { allowWait: false });
         },
-        processTripEvent: (tripId, caller) => {
+        processTripEvent: async (tripId, caller) => {
             events = events || createTripEventsRuntime(env);
-            return events.processTripEvent(tripId, caller);
+            alerts = alerts || createTripAlertRuntime(env);
+            // Pedido de tienda en rotación: el turno cambia cada 15 s; avisar ya al de turno
+            // (el cron de cada minuto llega tarde). Después, los avisos a la otra parte.
+            const alert = await alerts.processTrip(tripId, { allowWait: false }).catch(() => null);
+            const event = await events.processTripEvent(tripId, caller);
+            return { alert, event };
         },
     });
 }

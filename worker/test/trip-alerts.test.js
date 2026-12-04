@@ -32,6 +32,8 @@ test('plan: VIP espera a que la app lo muestre; tienda en rotación avisa solo a
     const store = { ...baseTrip, serviceType: 'delivery', storeDelivery: true, merchantId: 'm', offerPhase: 'exclusive', offeredToDriverId: 'd9' };
     assert.deepEqual(tripAlertPlan(store, now), { mode: 'offered', driverId: 'd9' });
     assert.equal(tripAlertPlan({ ...store, workerOfferPushedIds: ['d9'] }, now), null);
+    assert.deepEqual(tripAlertPlan({ ...store, offerExpiresAtMs: now + 10000 }, now), { mode: 'offered', driverId: 'd9' });
+    assert.equal(tripAlertPlan({ ...store, offerExpiresAtMs: now - 10000 }, now), null);
 });
 
 test('elige conductores de la ciudad, del departamento y con el vehículo correcto', () => {
@@ -121,9 +123,9 @@ test('si otro proceso ya reclamó el viaje, no avisa', async () => {
     const sent = [];
     const alerts = createTripAlerts({ fs, appId: 'app', sendBatch: async (jobs) => { sent.push(...jobs); return []; } });
     const snap = await fs.getDoc('artifacts/app/public/data/trips/t1');
-    await fs.patchDoc('artifacts/app/public/data/trips/t1', { other: 1 });
+    await fs.patchDoc('artifacts/app/public/data/trips/t1', { workerAlertClaimAtMs: Date.now() });
     const r = await alerts.processTrip('t1', { snap });
-    assert.equal(r.skipped, 'claimed-elsewhere');
+    assert.equal(r.skipped, 'nothing-to-do');
     assert.equal(sent.length, 0);
 });
 

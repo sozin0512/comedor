@@ -61,6 +61,9 @@ export function tripAlertPlan(trip, nowMs = Date.now()) {
     if (isStoreDeliveryTrip(trip) && trip.offerPhase === 'exclusive' && trip.offeredToDriverId) {
         const done = Array.isArray(trip.workerOfferPushedIds) ? trip.workerOfferPushedIds.map(String) : [];
         if (done.includes(String(trip.offeredToDriverId))) return null;
+        // Turno ya vencido: no despertar a quien ya no puede aceptarlo.
+        const expires = Number(trip.offerExpiresAtMs) || 0;
+        if (expires && nowMs > expires + 2000) return null;
         return { mode: 'offered', driverId: String(trip.offeredToDriverId) };
     }
     if (trip.eligibleDriverAlertSent) return null;
@@ -304,7 +307,17 @@ export function createTripAlerts({ fs, appId, sendBatch, dryRun = false, log = (
     }
 
     /** Revisa un viaje y avisa si toca. Lo usan el endpoint y el cron. */
-    async function processTrip(tripId, { snap = null, allowWait = true } = {}) {
+    async function processTrip(tripId, opts = {}) {
+        // Si otro cambio llegó justo entre leer y reclamar, leer de nuevo (máx. 3 veces).
+        let r = null;
+        for (let i = 0; i < 3; i += 1) {
+            r = await processTripOnce(tripId, i === 0 ? opts : { ...opts, snap: null });
+            if (r?.skipped !== 'claimed-elsewhere') return r;
+        }
+        return r;
+    }
+
+    async function processTripOnce(tripId, { snap = null, allowWait = true } = {}) {
         let s = snap || await fs.getDoc(`${pub}/trips/${tripId}`);
         if (!s) return { skipped: 'not-found' };
         let plan = tripAlertPlan(s.data);
