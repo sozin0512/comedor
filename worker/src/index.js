@@ -9,6 +9,7 @@ import { createFirestoreRest } from './firestore-rest.js';
 import { createTripAlerts } from './trip-alerts.js';
 import { createTripEvents } from './trip-events.js';
 import { sendJobs } from './fcm.js';
+import { PUBLIC_DATASETS } from './public-data.js';
 
 export { configFromEnv };
 
@@ -55,6 +56,31 @@ export function createTripEventsRuntime(env) {
     });
 }
 
+/** Lista pública con caché de Cloudflare (TTL por lista). Devuelve { at, items } o null. */
+export async function loadPublicDataset(env, name, ctx) {
+    const def = Object.prototype.hasOwnProperty.call(PUBLIC_DATASETS, name) ? PUBLIC_DATASETS[name] : null;
+    if (!def) return null;
+    const cache = typeof caches !== 'undefined' ? caches.default : null;
+    const key = new Request(`https://cache.honduraite.internal/dataset/${name}/v1`);
+    if (cache) {
+        const hit = await cache.match(key);
+        if (hit) return hit.json();
+    }
+    const { config, getToken } = pushDeps(env);
+    const fs = createFirestoreRest({ projectId: config.projectId, getToken });
+    const items = await def.load(fs, config.appId);
+    const result = { at: Date.now(), ttlS: def.ttlS, items };
+    if (cache) {
+        const res = new Response(JSON.stringify(result), {
+            headers: { 'Content-Type': 'application/json', 'Cache-Control': `public, max-age=${def.ttlS}` },
+        });
+        const put = cache.put(key, res);
+        if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(put);
+        else await put;
+    }
+    return result;
+}
+
 export class PushSender extends WorkerEntrypoint {
     async sendJobs(jobs) {
         const { config, getToken } = pushDeps(this.env);
@@ -97,6 +123,7 @@ export function createRuntime(env) {
             // Sin esperar aquí: el VIP (18 s) lo avisa el cron del minuto siguiente.
             return alerts.processTrip(tripId, { allowWait: false });
         },
+        loadPublicDataset: (name, ctx) => loadPublicDataset(env, name, ctx),
         processTripEvent: async (tripId, caller) => {
             events = events || createTripEventsRuntime(env);
             alerts = alerts || createTripAlertRuntime(env);

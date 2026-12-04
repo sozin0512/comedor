@@ -1519,8 +1519,12 @@ export function startOpsFleetMapListener(db, appId) {
 
     startActiveTripsFleetListener(db, appId);
 
+    // Ahorro de lecturas: conductores con actividad las últimas 12 h (no los 243 docs).
     unsub = onSnapshot(
-        collection(db, 'artifacts', appId, 'public', 'data', 'drivers_location'),
+        query(
+            collection(db, 'artifacts', appId, 'public', 'data', 'drivers_location'),
+            where('updatedAt', '>=', Date.now() - 12 * 3600 * 1000)
+        ),
         (snap) => {
             lastSnap = snap;
             processFleetDocChanges(snap);
