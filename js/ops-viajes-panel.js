@@ -2307,12 +2307,14 @@ async function startData() {
     DEPS.firestore = fs;
     const base = ['artifacts', DEPS.appId, 'public', 'data'];
     const onErr = (what) => (err) => { console.warn(`[viajes] ${what}:`, err); toast(`No se pudo leer ${what}.`, 'error'); };
-    mounted.unsubs.push(fs.onSnapshot(fs.collection(DEPS.db, ...base, 'trips'), (snap) => {
+    // Ahorro de lecturas (límite gratis de Firestore): viajes recientes y conductores
+    // activos las últimas 12 h, no las colecciones completas.
+    mounted.unsubs.push(fs.onSnapshot(fs.query(fs.collection(DEPS.db, ...base, 'trips'), fs.orderBy('createdAt', 'desc'), fs.limit(300)), (snap) => {
         ST.trips = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
         ST.loadedTrips = true;
         scheduleRender();
     }, onErr('viajes')));
-    mounted.unsubs.push(fs.onSnapshot(fs.collection(DEPS.db, ...base, 'drivers_location'), (snap) => {
+    mounted.unsubs.push(fs.onSnapshot(fs.query(fs.collection(DEPS.db, ...base, 'drivers_location'), fs.where('updatedAt', '>=', Date.now() - 12 * 3600 * 1000)), (snap) => {
         const m = new Map();
         snap.forEach((d) => m.set(d.id, d.data() || {}));
         ST.locs = m;

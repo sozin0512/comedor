@@ -131,6 +131,7 @@ export function createHandler(deps) {
             if (path === '/v1/objects/delete') return await handleDelete(request, cors, body);
             if (path === '/v1/trips/notify-new' && deps.processTripAlert) return await handleTripNotify(request, cors, body, ctx);
             if (path === '/v1/trips/notify-event' && deps.processTripEvent) return await handleTripEvent(request, cors, body, ctx);
+            if (path === '/v1/public/dataset' && deps.loadPublicDataset) return await handlePublicDataset(request, cors, body, ctx);
             return json(cors, 404, { error: 'not-found', message: 'No existe.' });
         } catch (_) {
             return json(cors, 500, { error: 'internal', message: 'No se pudo preparar el archivo.' });
@@ -262,6 +263,21 @@ export function createHandler(deps) {
         }
         const result = await work;
         return json(cors, 200, { ok: true, result });
+    }
+
+    /**
+     * Listas que todos leen igual (p. ej. conductores registrados), con caché en
+     * Cloudflare: así muchos teléfonos cuestan pocas lecturas de Firestore.
+     */
+    async function handlePublicDataset(request, cors, body, ctx) {
+        const auth = await who(request);
+        if (auth.tokenError || !auth.actor.signedIn) {
+            return json(cors, 401, { error: 'unauthenticated', message: 'Inicia sesión.' });
+        }
+        const name = String(body.name || '');
+        const result = await deps.loadPublicDataset(name, ctx);
+        if (!result) return json(cors, 404, { error: 'not-found', message: 'No existe.' });
+        return json(cors, 200, result);
     }
 
     async function handleDelete(request, cors, body) {

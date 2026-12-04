@@ -4,32 +4,39 @@ import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/
 import {
     isEmailLike, maskEmail, syncAuthPhoneIndex, resolveLoginEmail,
     authErrorMessage, sendPasswordResetForIdentifier
-} from "./auth-credentials.js?v=2026.10.26.144";
+} from "./auth-credentials.js?v=2026.10.26.145";
 import {
     collection, addDoc, onSnapshot, doc, getDoc, setDoc, updateDoc as fsUpdateDoc, deleteDoc, deleteField, serverTimestamp,
     arrayUnion, getDocs, getCountFromServer, runTransaction as fsRunTransaction, query, where, orderBy, limit,
     initializeFirestore, persistentLocalCache, persistentMultipleTabManager, memoryLocalCache,
     Timestamp
 } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
-import { APP_CONFIG } from "./config.js?v=2026.10.26.144";
-import { showEnlargedPhoto as sharedShowEnlargedPhoto } from "./photo-viewer.js?v=2026.10.26.144";
+import { APP_CONFIG } from "./config.js?v=2026.10.26.145";
+import { showEnlargedPhoto as sharedShowEnlargedPhoto } from "./photo-viewer.js?v=2026.10.26.145";
 import {
     initMarketDetection, isUsMarket, formatMoney, applyMarketFromCoords,
     getCurrencyCode, isServiceAllowedInMarket, filterTypesForMarket
-} from "./market.js?v=2026.10.26.144";
+} from "./market.js?v=2026.10.26.145";
 import {
     normalizeHondurasPhone, formatHondurasPhone, getWhatsAppLink
-} from "./phone-utils.js?v=2026.10.26.144";
-import { initStorage, resolvePhotoUrl, uploadFile, uploadDataUrl, setStorageAuth, installStoredMediaHydrator, notifyTripChanged, tripIdFromPath } from "./storage.js?v=2026.10.26.144";
+} from "./phone-utils.js?v=2026.10.26.145";
+import { initStorage, resolvePhotoUrl, uploadFile, uploadDataUrl, setStorageAuth, installStoredMediaHydrator, notifyTripChanged, tripIdFromPath, fetchPublicDataset } from "./storage.js?v=2026.10.26.145";
 
 /**
  * Avisos push de viaje (sin Cloud Functions): después de cada cambio a un viaje,
  * el Worker compara y avisa a la otra parte (aceptado, oferta, llegó, chat…).
  */
+// Cambios que no avisan a nadie (ubicación en vivo, vistos): no despertar al Worker.
+const HR_QUIET_TRIP_KEY = /^(driverLive|riderSuggested|viewedBy|chatSeenBy|unreadChatWa|updatedAt$)/;
+
 function updateDoc(ref, ...args) {
     return fsUpdateDoc(ref, ...args).then((r) => {
         const tripId = tripIdFromPath(ref?.path);
-        if (tripId) notifyTripChanged(tripId);
+        const patch = args[0];
+        const quiet = patch && typeof patch === 'object' && args.length === 1
+            && Object.keys(patch).length > 0
+            && Object.keys(patch).every((k) => HR_QUIET_TRIP_KEY.test(k));
+        if (tripId && !quiet) notifyTripChanged(tripId);
         return r;
     });
 }
@@ -53,7 +60,7 @@ import {
     getMyReferrals, resolveReferralCodeInput, getPendingReferralCode,
     storeReferralFromURL, showReferralInviteModal, clearPendingReferralCode,
     creditReferralOnFirstTrip, creditReferralSignupBonus, normalizeReferralCode
-} from "./referrals.js?v=2026.10.26.144";
+} from "./referrals.js?v=2026.10.26.145";
 import {
     getZoneConfig, getDefaultZoneId, setActiveServiceZone, initServiceZoneUI, toggleServiceZonePanel, updateServiceZoneSummary,
     resolveServiceZone, tripMatchesZone, tripVisibleToDriver, tripSameCity, getTripCityId,
@@ -68,13 +75,13 @@ import {
     getDepartmentForZone, sameDepartment,
     haversineKm, detectAndSetCityFromGPS,
     setRuntimeCustomZones, normalizeCustomZone, buildZoneSelectOptionsHtml, getRuntimeCustomZones
-} from "./zones.js?v=2026.10.26.144";
+} from "./zones.js?v=2026.10.26.145";
 import {
     initTripNotifications, requestTripNotificationPermission, getNotificationPermission,
     setAndroidNotificationPermissionCache,
     notifyChatMessage, notifyTripEvent, shouldNotifyInBackground, isNotificationSupported,
     triggerSuperFreightVibration, triggerSuperTripVibration
-} from "./trip-notifications.js?v=2026.10.26.144";
+} from "./trip-notifications.js?v=2026.10.26.145";
 window.getNotificationPermission = getNotificationPermission;
 import {
     installNotificationTonesApi,
@@ -96,10 +103,10 @@ import {
     stopPassengerWaitingLoop,
     playPassengerAcceptedTone,
     stopLoopingTone
-} from "./notification-tones.js?v=2026.10.26.144";
+} from "./notification-tones.js?v=2026.10.26.145";
 
 installNotificationTonesApi();
-import { syncStoreOrderAlert, markStoreOrderHandled, stopStoreOrderAlert, bindStoreOrderAudioUnlock } from "./store-order-alert.js?v=2026.10.26.144";
+import { syncStoreOrderAlert, markStoreOrderHandled, stopStoreOrderAlert, bindStoreOrderAudioUnlock } from "./store-order-alert.js?v=2026.10.26.145";
 bindStoreOrderAudioUnlock();
 
 try {
@@ -134,7 +141,7 @@ window.triggerSuperFreightVibration = triggerSuperFreightVibration;
 import {
     initPassengerAlertSettings, syncPassengerAlertSettingsVisibility,
     updatePassengerProximityAlerts, triggerPassengerArrivedAlert, resetPassengerAlertSession
-} from "./passenger-alerts.js?v=2026.10.26.144";
+} from "./passenger-alerts.js?v=2026.10.26.145";
 window.resetPassengerAlertSession = resetPassengerAlertSession;
 window.syncPassengerAlertSettingsVisibility = syncPassengerAlertSettingsVisibility;
 import {
@@ -143,22 +150,22 @@ import {
     isPassengerVerificationPendingReview, hasSubmittedPassengerVerification,
     canStaffApprovePassenger, isMinorProfile, promptPassengerVerificationIfNeeded,
     clearPassengerVerificationPromptDismissed
-} from "./passenger-verification.js?v=2026.10.26.144";
-import { pickPhotoFromCamera, pickPhotoFromGallery, pickPhotoWithSourceChoice, compressDataUrlFromFile } from "./camera-capture.js?v=2026.10.26.144";
-import { remindInstallIfNeeded, renderInstallReminderBanner, isPwaInstalled, isIOS, isIosStandalonePwa, canReceiveBackgroundWebPush, initIOSInstallBanner, showIOSInstallBannerIfNeeded, tryNativeInstall, canTriggerNativeInstall, hideInstallUiForNativeApp, showInstallGuide, isIosNonSafariBrowser } from "./pwa-install.js?v=2026.10.26.144";
-import { initAppUpdateCheck } from "./pwa-update.js?v=2026.10.26.144";
+} from "./passenger-verification.js?v=2026.10.26.145";
+import { pickPhotoFromCamera, pickPhotoFromGallery, pickPhotoWithSourceChoice, compressDataUrlFromFile } from "./camera-capture.js?v=2026.10.26.145";
+import { remindInstallIfNeeded, renderInstallReminderBanner, isPwaInstalled, isIOS, isIosStandalonePwa, canReceiveBackgroundWebPush, initIOSInstallBanner, showIOSInstallBannerIfNeeded, tryNativeInstall, canTriggerNativeInstall, hideInstallUiForNativeApp, showInstallGuide, isIosNonSafariBrowser } from "./pwa-install.js?v=2026.10.26.145";
+import { initAppUpdateCheck } from "./pwa-update.js?v=2026.10.26.145";
 
-import { initFcmPush, initAndroidFcmPush, isAndroidFcmConfigured, ensureAndroidTripWakePermissions, hasSavedWebPushToken, initClosedSessionPushReceiver, refreshAndroidNativePermission, openAndroidNotificationSettings, hasAndroidFcmToken, pingMyPushFromClient, bootWebPushServiceWorker, getThisDevicePushTarget, ensureAndroidPushToken, beginAndroidNotificationPermissionRequest, finishAndroidPermissionRequest, registerAndroidPushNow, prefetchAndroidFcmToken, getAndroidPushRegisterState, resetAndroidPushRegisterFailure, healThisDevicePushToken, verifyThisDevicePushOnServer, checkPushTripStillAvailable, isStalePushTripType, getAndroidPushDiagnostic } from "./fcm-push.js?v=2026.10.26.144";
+import { initFcmPush, initAndroidFcmPush, isAndroidFcmConfigured, ensureAndroidTripWakePermissions, hasSavedWebPushToken, initClosedSessionPushReceiver, refreshAndroidNativePermission, openAndroidNotificationSettings, hasAndroidFcmToken, pingMyPushFromClient, bootWebPushServiceWorker, getThisDevicePushTarget, ensureAndroidPushToken, beginAndroidNotificationPermissionRequest, finishAndroidPermissionRequest, registerAndroidPushNow, prefetchAndroidFcmToken, getAndroidPushRegisterState, resetAndroidPushRegisterFailure, healThisDevicePushToken, verifyThisDevicePushOnServer, checkPushTripStillAvailable, isStalePushTripType, getAndroidPushDiagnostic } from "./fcm-push.js?v=2026.10.26.145";
 import {
     initCrashReporting, showSuggestionModal, showBugReportModal,
     isAppFeedbackAlert, renderAppFeedbackCard
-} from "./feedback.js?v=2026.10.26.144";
+} from "./feedback.js?v=2026.10.26.145";
 import {
     buildUserGreeting, isBirthdayToday, canUseBirthdayFreeTrip,
     isDriverBirthdayNoCommission, getBirthdayCelebrationMessage, getHondurasHoliday,
     getBirthdayBannerDetail, getFirstName, getGenderedBirthdayWord, getHondurasDateParts,
     getClientTripHeadline, getHonduranCompanionTerm
-} from "./greetings.js?v=2026.10.26.144";
+} from "./greetings.js?v=2026.10.26.145";
 import {
     normalizeServiceType, getServiceMeta, calculateServiceFare, calculateFreightFare, formatFreightFareBreakdown,
     driverCanServeTrip, driverTripMismatchMessage,
@@ -176,11 +183,11 @@ import {
     getDisabledServiceTypesForCity, normalizeDisabledServicesByCity, countCitiesWithDisabledServices,
     isMalePassengerMotoRideBlocked, firstAllowedPassengerTripType, DECRETO_91_2012_MSG,
     SERVICE_RATE_IDS, SERVICE_RATE_LABELS
-} from "./service-types.js?v=2026.10.26.144";
+} from "./service-types.js?v=2026.10.26.145";
 import {
     rideCategoryLabel, categoryAvailability, rideCategoryPresenceFields, RIDE_CATEGORY_IDS,
     registeredCardFlags, rideCardIsOff, firstSelectableCard, RIDE_CARD_IDS
-} from "./ride-category-offer.js?v=2026.10.26.144";
+} from "./ride-category-offer.js?v=2026.10.26.145";
 import {
     bookingPrimaryAction,
     serviceStepCopy,
@@ -190,8 +197,8 @@ import {
     shouldQuoteRouteNow,
     scrollDeltaToReveal,
 } from "./booking-primary-action.mjs?v=2026.10.26.104";
-import { extraStopsSurcharge } from "./extra-stops-fare.js?v=2026.10.26.144";
-import { isStoreOrderTrip, isDeliveryTrip, getDeliveryStoreName, getDeliveryRecipientName, getDeliveryStageMeta, getDeliveryChatMessages, getDefaultDeliveryChatChannel, buildDeliveryDualChatTabsHtml, storeOfferBadgesHtml, storeCollectHtml, storeAcceptedPanelHtml, openCancelConfirmModal, STORE_TRIP_CSS, isZoneBillingTrip } from "./store-trip-ui.js?v=2026.10.26.144";
+import { extraStopsSurcharge } from "./extra-stops-fare.js?v=2026.10.26.145";
+import { isStoreOrderTrip, isDeliveryTrip, getDeliveryStoreName, getDeliveryRecipientName, getDeliveryStageMeta, getDeliveryChatMessages, getDefaultDeliveryChatChannel, buildDeliveryDualChatTabsHtml, storeOfferBadgesHtml, storeCollectHtml, storeAcceptedPanelHtml, openCancelConfirmModal, STORE_TRIP_CSS, isZoneBillingTrip } from "./store-trip-ui.js?v=2026.10.26.145";
 window.openCancelConfirmModal = openCancelConfirmModal;
 window.isStoreOrderTrip = isStoreOrderTrip;
 window.isDeliveryTrip = isDeliveryTrip;
@@ -216,23 +223,23 @@ import {
     planNextStoreDeliveryOffer,
     storeExclusiveTurnBadgeHtml,
     usesTimedExclusiveOffer
-} from "./store-delivery-rotation.js?v=2026.10.26.144";
+} from "./store-delivery-rotation.js?v=2026.10.26.145";
 window.isStoreDeliveryTrip = isStoreDeliveryTrip;
 window.rankDriversForStoreDelivery = rankDriversForStoreDelivery;
 window.planNextStoreDeliveryOffer = planNextStoreDeliveryOffer;
 window.isStoreOfferExclusiveActive = isStoreOfferExclusiveActive;
 window.getStoreOfferRemainingSec = getStoreOfferRemainingSec;
 window.storeExclusiveTurnBadgeHtml = storeExclusiveTurnBadgeHtml;
-import { tripCommissionInfo, commissionBreakdownHtml, commissionLineText, hasServerCommission, TRIP_COMMISSION_CSS } from "./trip-commission-view.js?v=2026.10.26.144";
+import { tripCommissionInfo, commissionBreakdownHtml, commissionLineText, hasServerCommission, TRIP_COMMISSION_CSS } from "./trip-commission-view.js?v=2026.10.26.145";
 import {
     resolveServiceAvailability, countOnlineByVehicle, normalizeAvailabilityConfig, getServiceCustomMessage,
     unavailableMessage, AVAIL_SERVICES
-} from "./service-availability.js?v=2026.10.26.144";
-import * as HrAvail from "./service-availability.js?v=2026.10.26.144";
+} from "./service-availability.js?v=2026.10.26.145";
+import * as HrAvail from "./service-availability.js?v=2026.10.26.145";
 import {
     tripWaitChipHtml, sortDriverOffers, isLongWaitPriority, learnClockFromTripSnap,
     injectWaitChipCss, startWaitTicker
-} from "./trip-wait.js?v=2026.10.26.144";
+} from "./trip-wait.js?v=2026.10.26.145";
 import {
     scheduledForMs as schedUiMs,
     formatClock as schedFormatClock,
@@ -254,12 +261,12 @@ import {
     companionVisibility as schedCompanionVisibility,
     isLocking as schedIsLocking,
     ANDROID_NAV as SCHED_ANDROID_NAV
-} from "./scheduled-trip-driver-ui.js?v=2026.10.26.144";
+} from "./scheduled-trip-driver-ui.js?v=2026.10.26.145";
 import {
     isWaitingScheduledTrip,
     pickWaitingScheduledTrip,
     WAITING_LOCK_TOAST
-} from "./scheduled-trip-client-lock.js?v=2026.10.26.144";
+} from "./scheduled-trip-client-lock.js?v=2026.10.26.145";
 import "./passenger-waiting-lock.js?v=2026.10.26.104";
 try { injectWaitChipCss(); startWaitTicker(); } catch (_) {}
 try {
@@ -277,55 +284,55 @@ import {
     applyActiveVehicleToProfile, enrichDriverForVerificationDisplay, buildDriverApprovalFields,
     removeVehicleById, vehicleDupKey, buildVehicleLabel, driverHasPendingVehicleVerification,
     buildDriverVehicleUpdateFields
-} from "./driver-vehicles-v2.js?v=2026.10.26.144";
-import { comfortReviewHtml, normalizeCutoffs } from "./vehicle-categories.js?v=2026.10.26.144";
+} from "./driver-vehicles-v2.js?v=2026.10.26.145";
+import { comfortReviewHtml, normalizeCutoffs } from "./vehicle-categories.js?v=2026.10.26.145";
 import {
     openDriverVehicleWizard, closeDriverVehicleWizard, maybeShowVehicleUpdateNotice,
     renderRideCutoffAdmin, readRideCutoffForm, ensureCss as ensureVehicleWizardCss,
     buildApprovedComfortPatch
-} from "./driver-vehicle-wizard.js?v=2026.10.26.144";
+} from "./driver-vehicle-wizard.js?v=2026.10.26.145";
 import {
     applyFixedRouteFareToPrice, getFixedFaresConfig, setFixedFaresConfig,
     normalizeFixedFaresConfig, normalizePlace, normalizeRoute,
     makePlaceId, makeRouteId, DEFAULT_FIXED_FARES_CONFIG, getComayaguaMinFare
-} from "./route-fixed-fares.js?v=2026.10.26.144";
+} from "./route-fixed-fares.js?v=2026.10.26.145";
 import {
     setCommissionFreeDayConfig, getCommissionFreeDayConfig, normalizeCommissionFreeDayConfig,
     isCommissionFreeDayActive, getCommissionFreeDayStatusText, getRotatingFreeWeekdayLabel,
     getNextWeekFreeWeekdayLabel, isCityInCommissionFreeDayProgram, resolveZoneIdForCommission,
     getDriverFreeWeekdayLabel, getDriverNextWeekFreeWeekdayLabel, isDriverFreeCommissionDayToday,
     resolveDriverIdForCommission
-} from "./commission-free-day.js?v=2026.10.26.144";
+} from "./commission-free-day.js?v=2026.10.26.145";
 import {
     analyzeTrafficFromRoute, buildRouteConditions, getRouteConditions,
     formatConditionsSummary, formatConditionsNote, getAdjustedDurationMinutes
-} from "./route-conditions.js?v=2026.10.26.144";
-import { initTheme, toggleTheme } from "./theme.js?v=2026.10.26.144";
-import { initRoleMenu, onRoleProfileReady, getTrustedStaffRole } from "./role-menu.js?v=2026.10.26.144";
-import { openAccountDeletion, openPrivacyAndAccount } from "./account-deletion-ui.js?v=2026.10.26.144";
-import { showLocationDisclosure, hasLocationDisclosure } from "./location-disclosure.js?v=2026.10.26.144";
-import { formatLempiras } from "./money-format.js?v=2026.10.26.144";
-import { displayPersonName } from "./display-name.js?v=2026.10.26.144";
+} from "./route-conditions.js?v=2026.10.26.145";
+import { initTheme, toggleTheme } from "./theme.js?v=2026.10.26.145";
+import { initRoleMenu, onRoleProfileReady, getTrustedStaffRole } from "./role-menu.js?v=2026.10.26.145";
+import { openAccountDeletion, openPrivacyAndAccount } from "./account-deletion-ui.js?v=2026.10.26.145";
+import { showLocationDisclosure, hasLocationDisclosure } from "./location-disclosure.js?v=2026.10.26.145";
+import { formatLempiras } from "./money-format.js?v=2026.10.26.145";
+import { displayPersonName } from "./display-name.js?v=2026.10.26.145";
 import {
     startDemandHeatmapListener, stopDemandHeatmapListener, refreshDemandHeatmapFromCache
-} from "./demand-heatmap.js?v=2026.10.26.144";
+} from "./demand-heatmap.js?v=2026.10.26.145";
 import {
     startOpsFleetMapListener, stopOpsFleetMapListener, refreshOpsFleetMapFromCache,
     pruneGhostFleetMarkers, mergeFleetFromApprovedDrivers,
     getFleetActiveTripForDriver, removeFleetDriverMarker
-} from "./ops-fleet-map.js?v=2026.10.26.144";
+} from "./ops-fleet-map.js?v=2026.10.26.145";
 import {
     syncLiveTripKeepalive,
     registerLiveTripGpsPulse,
-} from "./live-trip-keepalive.js?v=2026.10.26.144";
-import { isCapacitorNative, isCapacitorAndroid, markCapacitorBodyClasses } from "./capacitor-native.js?v=2026.10.26.144";
+} from "./live-trip-keepalive.js?v=2026.10.26.145";
+import { isCapacitorNative, isCapacitorAndroid, markCapacitorBodyClasses } from "./capacitor-native.js?v=2026.10.26.145";
 import {
     saveUserLogin, clearDriverLogin, loadDriverLogin,
     markSkipDriverAutoLogin, shouldSkipDriverAutoLogin, restoreDriverLoginForm,
     markKeepSession, clearKeepSession, shouldKeepSession,
     markDriverWantedOnline, clearDriverWantedOnline, shouldResumeDriverOnline,
     driverOnlinePreferenceUnset
-} from "./driver-session.js?v=2026.10.26.144";
+} from "./driver-session.js?v=2026.10.26.145";
 import {
     startAndroidSessionKeepalive,
     stopAndroidSessionKeepalive,
@@ -334,7 +341,7 @@ import {
     syncAndroidLiveTripKeepalive,
     bindSessionKeepaliveResume,
     showDriverBackgroundModeModal,
-} from "./session-keepalive.js?v=2026.10.26.144";
+} from "./session-keepalive.js?v=2026.10.26.145";
 
 
 // —— Boot splash: quitar lo antes posible (si un init falla, la UI no debe quedarse colgada)
@@ -424,32 +431,32 @@ const startOpsMapListeners = () => {
     );
     startOpsFleetMapListener(db, appId);
 };
-import { initSozinCopyright, getSozinCopyrightHtml, SOZIN_OWNER, SOZIN_COPYRIGHT_LINE } from "./brand.js?v=2026.10.26.144";
+import { initSozinCopyright, getSozinCopyrightHtml, SOZIN_OWNER, SOZIN_COPYRIGHT_LINE } from "./brand.js?v=2026.10.26.145";
 import {
     getAuthHeroHtml, getAuthCardShell, syncAuthHeroLogos, applyAuthRoleUi
-} from "./auth-ui.js?v=2026.10.26.144";
+} from "./auth-ui.js?v=2026.10.26.145";
 import {
     validateRegistrationAge, isClientTripEligible, isDriverOperationEligible,
     calculateAge, normalizeBirthDate
-} from "./age-verification.js?v=2026.10.26.144";
-import { createVerificationAlert } from "./verification-alerts.js?v=2026.10.26.144";
+} from "./age-verification.js?v=2026.10.26.145";
+import { createVerificationAlert } from "./verification-alerts.js?v=2026.10.26.145";
 import {
     DELIVERY_CATEGORIES, buildTripOptionsFromUI, validateTripOptions,
     formatDriverEtaMessage, getDeliverySlaText, getFavoriteKeys, getFavoriteLabels,
     initTripScheduleUI, updateTripScheduleLabels, setTripScheduleMode,
     getScheduleServiceCopy,
-} from "./trip-experience.js?v=2026.10.26.144";
-import { mountDeliveryWizard, resetDeliveryWizard } from "./delivery-wizard.js?v=2026.10.26.144";
-import { planCancellationNotice } from "./cancel-notice.js?v=2026.10.26.144";
+} from "./trip-experience.js?v=2026.10.26.145";
+import { mountDeliveryWizard, resetDeliveryWizard } from "./delivery-wizard.js?v=2026.10.26.145";
+import { planCancellationNotice } from "./cancel-notice.js?v=2026.10.26.145";
 import {
     getSupportWhatsAppUrl, createSupportTicket, createQuickWeirdReport,
     fetchOpenSupportTickets, resolveSupportTicket,
-} from "./support-tickets.js?v=2026.10.26.144";
-import { initPromotions, getBestClaimedPromoForTrip, resetPromoStripSessionDismiss } from "./promotions.js?v=2026.10.26.144";
+} from "./support-tickets.js?v=2026.10.26.145";
+import { initPromotions, getBestClaimedPromoForTrip, resetPromoStripSessionDismiss } from "./promotions.js?v=2026.10.26.145";
 
-import { initPassengerHome, syncPassengerHomeForRole, showPassengerHomeMenu } from "./passenger-home.js?v=2026.10.26.144";
-import { showDriverSleepGuide, maybeRemindDriverSleepGuide } from "./driver-sleep-guide.js?v=2026.10.26.144";
-import { openGuestForm, guestCreate, claimGuestRequests, getGuestContact } from "./guest-checkout.js?v=2026.10.26.144";
+import { initPassengerHome, syncPassengerHomeForRole, showPassengerHomeMenu } from "./passenger-home.js?v=2026.10.26.145";
+import { showDriverSleepGuide, maybeRemindDriverSleepGuide } from "./driver-sleep-guide.js?v=2026.10.26.145";
+import { openGuestForm, guestCreate, claimGuestRequests, getGuestContact } from "./guest-checkout.js?v=2026.10.26.145";
 
 // ==================== CONFIRMACIÓN IN-APP (reemplaza window.confirm nativo) ====================
 // En el APK (Android WebView) el confirm() nativo bloquea el hilo JS y a veces se queda pegado.
@@ -9854,6 +9861,45 @@ if (document.readyState === 'loading') {
             return query(collection(db, 'artifacts', appId, 'public', 'data', 'users'), where('role', '==', 'driver'));
         }
 
+        /** { __ts: ms } (formato del Worker) → Timestamp de Firestore. */
+        function hrFromWire(v) {
+            if (Array.isArray(v)) return v.map(hrFromWire);
+            if (v && typeof v === 'object') {
+                if (Object.keys(v).length === 1 && typeof v.__ts === 'number') return Timestamp.fromMillis(v.__ts);
+                const out = {};
+                for (const [k, x] of Object.entries(v)) out[k] = hrFromWire(x);
+                return out;
+            }
+            return v;
+        }
+
+        /**
+         * Conductores registrados: desde la caché del Worker (una lectura de Firestore
+         * cada 15 min para todos) en vez de que cada teléfono baje ~250 usuarios.
+         * Devuelve algo con la forma de un QuerySnapshot. Si el Worker falla, Firestore.
+         */
+        async function hrDriverUsersSnap() {
+            const mem = window._hrDriverRosterMem;
+            if (mem && Date.now() - mem.at < 5 * 60 * 1000) return mem.snap;
+            try {
+                const res = await fetchPublicDataset('drivers-roster');
+                const docs = (res?.items || []).map((it) => {
+                    const data = hrFromWire(it.data || {});
+                    return { id: it.id, exists: () => true, data: () => data, get: (k) => data[k] };
+                });
+                const snap = {
+                    docs,
+                    size: docs.length,
+                    empty: docs.length === 0,
+                    forEach: (fn) => docs.forEach(fn),
+                };
+                window._hrDriverRosterMem = { at: Date.now(), snap };
+                return snap;
+            } catch (_) {
+                return getDocs(hrDriverUsersQuery());
+            }
+        }
+
         // v.110 · Antes: cada pasajero/conductor bajaba todos los usuarios cada 90 s (trabones periódicos
         // y muchas lecturas). Ahora: solo conductores, cada 10 min, y una sola descarga a la vez.
         async function ensureRegisteredDriverZonesCache({ force = false, maxAgeMs = 600000 } = {}) {
@@ -9878,7 +9924,7 @@ if (document.readyState === 'loading') {
                     window._registeredDriverZonesCache = { at: now, zones };
                     return zones;
                 }
-                const snap = await getDocs(hrDriverUsersQuery());
+                const snap = await hrDriverUsersSnap();
                 const zones = collectRegisteredDriverZoneIds(snap);
                 window._registeredDriverZonesCache = { at: now, zones };
                 return zones;
@@ -9970,6 +10016,25 @@ if (document.readyState === 'loading') {
             });
         }
 
+        /**
+         * Ubicaciones de conductores activos la última hora (límite gratis de Firestore):
+         * usa lo que ya trae el listener de cercanos; si no, lee solo los activos y guarda
+         * 30 s. Antes se leían los 243 docs en cada llamada, y esto corría cada 3 s
+         * mientras el pasajero esperaba (cientos de miles de lecturas por hora).
+         */
+        async function hrOnlineDriverLocsSnap() {
+            const liveSnap = window.nearbyDriversUnsub ? window.lastDriversLocationSnap : null;
+            if (liveSnap) return liveSnap;
+            const cached = window._hrOnlineDriversSnapCache;
+            if (cached && Date.now() - cached.at < 30000) return cached.snap;
+            const snap = await getDocs(query(
+                collection(db, 'artifacts', appId, 'public', 'data', 'drivers_location'),
+                where('updatedAt', '>=', Date.now() - 60 * 60 * 1000)
+            ));
+            window._hrOnlineDriversSnapCache = { at: Date.now(), snap };
+            return snap;
+        }
+
         async function countOnlineDriversNearTrip(trip, { nearOnly = false } = {}) {
             const tZone = getTripCityId(trip);
             if (!tZone) return 0;
@@ -9978,7 +10043,7 @@ if (document.readyState === 'loading') {
             const farKm = getTripOfferFarRadiusKm(tZone);
             let driversSnap;
             try {
-                driversSnap = await getDocs(collection(db, 'artifacts', appId, 'public', 'data', 'drivers_location'));
+                driversSnap = await hrOnlineDriverLocsSnap();
             } catch (_) {
                 return 0;
             }
@@ -10127,7 +10192,7 @@ if (document.readyState === 'loading') {
 
             let usersSnap;
             try {
-                usersSnap = await getDocs(hrDriverUsersQuery());
+                usersSnap = await hrDriverUsersSnap();
             } catch (_) {
                 const fallbackDrivers = mergeViewedInto(
                     hit?.drivers
@@ -10200,9 +10265,7 @@ if (document.readyState === 'loading') {
             // Conductores ONLINE cerca del origen (los que de verdad “ven” el viaje en el mapa)
             try {
                 if (originLat != null && originLng != null) {
-                    const locSnap = await getDocs(
-                        collection(db, 'artifacts', appId, 'public', 'data', 'drivers_location')
-                    );
+                    const locSnap = await hrOnlineDriverLocsSnap();
                     const maxKm = spill
                         ? Math.max(getNearbyCitySpillKm?.() || 80, getCityCoverageKm?.(zone) || 18)
                         : Math.max(getCityCoverageKm?.(zone) || 18, 25);
@@ -10617,7 +10680,7 @@ if (document.readyState === 'loading') {
 
             let driversSnap;
             try {
-                driversSnap = await getDocs(collection(db, 'artifacts', appId, 'public', 'data', 'drivers_location'));
+                driversSnap = await hrOnlineDriverLocsSnap();
             } catch (_) {
                 return [];
             }
@@ -15235,8 +15298,9 @@ if (document.readyState === 'loading') {
             const loadingHtml = '<div class="flex flex-col items-center justify-center h-full opacity-50"><i class="fas fa-spinner fa-spin text-4xl text-white mb-4"></i><p class="text-white font-bold text-xs uppercase tracking-widest">Conectando en tiempo real…</p></div>';
             if (!window._adminTripsLastSnap) container.innerHTML = loadingHtml;
 
+            // Ahorro de lecturas: los 150 viajes más recientes (antes toda la colección).
             window.adminTripsUnsub = onSnapshot(
-                collection(db, 'artifacts', appId, 'public', 'data', 'trips'),
+                query(collection(db, 'artifacts', appId, 'public', 'data', 'trips'), orderBy('createdAt', 'desc'), limit(150)),
                 (snap) => {
                     window._adminTripsLastSnap = snap;
                     // Papelera (panel Viajes): fuera de la vista anterior también
@@ -18100,7 +18164,7 @@ if (document.readyState === 'loading') {
 
                 if (!drivers.length) {
                     try {
-                        const snap = await getDocs(hrDriverUsersQuery());
+                        const snap = await hrDriverUsersSnap();
                         drivers = [];
                         snap.forEach((d) => {
                             const u = { uid: d.id, ...d.data() };
@@ -36192,7 +36256,7 @@ function handleFirestoreError(e, fallbackMsg = 'Ocurrió un error. Intenta de nu
                         window.renderTripViewersPanel?.({ id: tripId, ...t });
                     }
                 } catch (_) {}
-            }, 3000);
+            }, 15000); // antes 3 s; el viaje ya llega en vivo por el listener
         }
 
         window.acceptDriverBid = async (tripId, driverId, options = {}) => {
@@ -37411,7 +37475,7 @@ function handleFirestoreError(e, fallbackMsg = 'Ocurrió un error. Intenta de nu
                 window.showStaffCreatedTripClaimModal?.(data, { force: true });
                 return;
             }
-            window.listenForNearbyDrivers?.();
+            window.listenForNearbyDrivers?.({ searching: true });
             // Forzar mostrar conductores activos "desde ya"
             setTimeout(() => window.refreshNearbyDriversFromCache?.(), 200);
             activeTrip = { id: data.id, ...data };
@@ -43708,6 +43772,7 @@ window.cancelSetupAndLogout = () => {
             document.getElementById('searching-state')?.classList.remove('hidden');
             document.getElementById('scheduled-trip-card')?.classList.add('hidden');
             document.body.classList.add('is-searching');
+            try { window.listenForNearbyDrivers?.({ searching: true }); } catch (_) {}
             // APK/web: abrir panel YA (antes se quedaba minimizado por localStorage)
             window._forcePassengerSearchExpand = true;
             document.body.classList.remove('panel-minimized', 'panel-collapsed', 'panel-hidden');
@@ -45852,7 +45917,8 @@ window.cancelSetupAndLogout = () => {
 
             if (window.clientTrackingInterval) clearInterval(window.clientTrackingInterval);
             // onSnapshot ya pinta en vivo; el poll es solo respaldo
-            const pollMs = shouldUseLowPowerMode() ? 8000 : 3500;
+            // Respaldo cada 20 s (antes 3.5 s): cada lectura cuenta contra el límite gratis.
+            const pollMs = shouldUseLowPowerMode() ? 30000 : 20000;
             window.clientTrackingInterval = setInterval(pollDriverLocation, pollMs);
 
             window.clientTrackingUnsub = onSnapshot(
@@ -46021,14 +46087,29 @@ window.cancelSetupAndLogout = () => {
             }
         };
 
-        window.listenForNearbyDrivers = function() {
+        window.listenForNearbyDrivers = function(opts = {}) {
             if (window.canViewOpsFleetMap?.()) return;
             if (!currentUser || window.userProfile?.role === 'driver') return;
+            // El pasajero ve conductores cercanos SOLO mientras busca conductor (viaje pedido).
+            // En el inicio no se muestran (ahorra la mayor parte de las lecturas de Firestore);
+            // con conductor asignado se sigue solo a ese conductor (clientTracking).
+            const t = activeTrip || window.currentActiveTripData;
+            const searching = opts.searching === true
+                || document.body.classList.contains('is-searching')
+                || (t?.status === 'pending' && t.clientId === currentUser.uid);
+            if (!searching) {
+                window.stopNearbyDriversListener?.();
+                return;
+            }
             if (window.nearbyDriversUnsub) return;
 
             const LOW = shouldUseLowPowerMode();
+            // Ahorro de lecturas: solo conductores activos la última hora (antes los 243 docs).
             window.nearbyDriversUnsub = onSnapshot(
-                collection(db, 'artifacts', appId, 'public', 'data', 'drivers_location'),
+                query(
+                    collection(db, 'artifacts', appId, 'public', 'data', 'drivers_location'),
+                    where('updatedAt', '>=', Date.now() - 60 * 60 * 1000)
+                ),
                 (snap) => window.renderNearbyDrivers(snap),
                 (err) => console.error('nearby drivers listener:', err)
             );
@@ -46326,7 +46407,8 @@ window.cancelSetupAndLogout = () => {
                 if (!trip?.id || trip.driverId !== currentUser?.uid) return;
                 if (!['accepted', 'in_progress'].includes(trip.status)) return;
                 const nowMs = Date.now();
-                if (window._lastDriverLiveTripWrite && nowMs - window._lastDriverLiveTripWrite < 2000) return;
+                // Cada 4 s (antes 2 s): cada escritura la leen pasajero, conductor y staff.
+                if (window._lastDriverLiveTripWrite && nowMs - window._lastDriverLiveTripWrite < 4000) return;
                 window._lastDriverLiveTripWrite = nowMs;
                 const livePatch = {
                     driverLiveLat: lat,
@@ -46584,18 +46666,31 @@ window.cancelSetupAndLogout = () => {
                         }
                     }
 
+                    // Ahorro de escrituras (límite gratis de Firestore): antes se escribía casi cada
+                    // segundo al moverse. En viaje el pasajero sigue al conductor por la copia en el
+                    // viaje (__mirrorDriverLiveToTrip); aquí basta cada 10 s. Sin viaje: cada 60 s,
+                    // o cada 20 s si se movió más de 150 m.
                     const onLiveTrip = activeTrip && ['accepted', 'in_progress'].includes(activeTrip.status);
-                    const timeOk = now - lastLocUpdate > (
-                        onLiveTrip
-                            ? (LOW_POWER ? 1800 : 2200)
-                            : (LOW_POWER ? 5000 : 10000)
-                    );
-                    const distOk = (lastLat == null || lastLng == null)
-                        || (Math.hypot(lat - lastLat, lng - lastLng) * 111000 > (onLiveTrip ? 4 : (LOW_POWER ? 15 : 20)));
-
-                    if (!timeOk && !distOk) return;
+                    const sinceLast = now - lastLocUpdate;
+                    const movedM = (lastLat == null || lastLng == null)
+                        ? Infinity
+                        : Math.hypot(lat - lastLat, lng - lastLng) * 111000;
+                    const shouldWrite = lastLat == null
+                        || (onLiveTrip
+                            ? sinceLast >= 10000
+                            : (sinceLast >= 60000 || (movedM > 150 && sinceLast >= 20000)));
+                    if (!shouldWrite) {
+                        if (onLiveTrip) {
+                            try {
+                                const snapPos = window.hrRoadSnapPosition?.(lat, lng) || { lat, lng };
+                                window.__mirrorDriverLiveToTrip?.(snapPos.lat, snapPos.lng, heading, accuracy);
+                            } catch (_) {}
+                        }
+                        return;
+                    }
 
                     lastLocUpdate = now;
+                    window.__hrDriverLocWriteAt = now;
                     lastLat = lat;
                     lastLng = lng;
 
@@ -46704,6 +46799,8 @@ window.cancelSetupAndLogout = () => {
             if (window.driverHeartbeatInterval) clearInterval(window.driverHeartbeatInterval);
             window.driverHeartbeatInterval = setInterval(() => {
                 if (!currentUser || !window.driverLocationWatchId) return;
+                // El GPS ya escribió hace poco: no hace falta otro «sigo aquí».
+                if (Date.now() - (window.__hrDriverLocWriteAt || 0) < 50000) return;
                 const hbZoneId = window.activeServiceZoneId || window.userProfile?.serviceZoneId || getDefaultZoneId();
                 const hbZone = getZoneById(hbZoneId);
                 const hbVehicle = getActiveVehicle(window.userProfile);
@@ -46773,7 +46870,7 @@ window.cancelSetupAndLogout = () => {
                 } else {
                     writeHb();
                 }
-            }, 12000);
+            }, 60000); // antes 12 s: con el límite gratis de Firestore cada escritura cuenta
         };
 
         window.stopDriverLocationTracking = () => {
@@ -47421,8 +47518,9 @@ window.getAdjustedDurationMinutes = window.getAdjustedDurationMinutes || getAdju
             const loadingHtml = window.OPS_LOADING_HTML || '<div class="ops-loading"><div class="ops-loading-ring"><i class="fas fa-spinner fa-spin"></i></div><p class="ops-loading-text">Cargando viajes…</p></div>';
             if (!window._supervisorTripsLastSnap) container.innerHTML = loadingHtml;
 
+            // Ahorro de lecturas: los 150 viajes más recientes (antes toda la colección).
             window.supervisorTripsUnsub = onSnapshot(
-                collection(db, 'artifacts', appId, 'public', 'data', 'trips'),
+                query(collection(db, 'artifacts', appId, 'public', 'data', 'trips'), orderBy('createdAt', 'desc'), limit(150)),
                 (snap) => {
                     window._supervisorTripsLastSnap = snap;
                     if (window.supervisorTripsPastView) return;

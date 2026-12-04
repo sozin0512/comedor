@@ -158,3 +158,25 @@ test('endpoint /v1/trips/notify-event pide sesión y pasa quién llama', async (
     assert.equal(ok.status, 200);
     assert.deepEqual(calls, [['abcdef123', { uid: 'u1', staff: false }]]);
 });
+
+test('lista pública: pide sesión, quita tokens y vuelve timestamps', async () => {
+    const { toWire } = await import('../src/public-data.js');
+    assert.deepEqual(
+        toWire({ name: 'Ana', fcmTokens: { a: 1 }, fcmToken: 'x', createdAt: new FsTimestamp(5), v: [{ t: new FsTimestamp(7) }] }),
+        { name: 'Ana', createdAt: { __ts: 5 }, v: [{ t: { __ts: 7 } }] }
+    );
+    const handler = createHandler({
+        config: { origins: [] },
+        verifyIdToken: async (tok) => (tok === 'good' ? { uid: 'u1' } : null),
+        getRoleDoc: async () => ({}),
+        loadPublicDataset: async (name) => (name === 'drivers-roster' ? { at: 1, items: [] } : null),
+    });
+    const req = (auth, name) => new Request('https://w/v1/public/dataset', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...(auth ? { Authorization: `Bearer ${auth}` } : {}) },
+        body: JSON.stringify({ name }),
+    });
+    assert.equal((await handler(req('', 'drivers-roster'))).status, 401);
+    assert.equal((await handler(req('good', 'drivers-roster'))).status, 200);
+    assert.equal((await handler(req('good', 'otra'))).status, 404);
+});

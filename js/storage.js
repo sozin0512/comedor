@@ -215,6 +215,11 @@ export function notifyTripChanged(tripId) {
     }, 600));
 }
 
+/** Lista pública con caché del Worker (p. ej. "drivers-roster"). Devuelve { at, items } . */
+export async function fetchPublicDataset(name) {
+    return postService("/v1/public/dataset", { name: String(name || "") });
+}
+
 /** Ruta de Firestore → id del viaje, o "" si no es un viaje. */
 export function tripIdFromPath(path) {
     const m = /(?:^|\/)public\/data\/trips\/([^/]+)$/.exec(String(path || ""));
