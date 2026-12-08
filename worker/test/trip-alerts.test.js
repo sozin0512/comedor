@@ -143,8 +143,9 @@ test('endpoint /v1/trips/notify-new pide sesión y deja el trabajo en segundo pl
     assert.equal((await handler(req(null, { tripId: 'abcdef12' }))).status, 401);
     assert.equal((await handler(req('good', { tripId: '../x' }))).status, 400);
     const waits = [];
-    const res = await handler(req('good', { tripId: 'abcdef12' }), { waitUntil: (p) => waits.push(p) });
+    const res = await handler(req('good', { tripId: 'abcdef12', trip: { serviceType: 'moto', origin: 'Centro' } }), { waitUntil: (p) => waits.push(p) });
     assert.equal(res.status, 202);
     await Promise.all(waits);
     assert.deepEqual(calls, ['abcdef12']);
+    assert.equal((await handler(req('good', { tripId: 'abcdef12' }))).status, 400);
 });

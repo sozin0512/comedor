@@ -1,0 +1,216 @@
+/**
+ * Tokens FCM y lo mínimo para elegir a quién despertar.
+ * Una fila por teléfono. El uid sale del ID token, no del cuerpo.
+ */
+
+const TOKEN_MIN = 20;
+const LIST_MAX = 2000;
+const TOKEN_MAX_AGE_MS = 60 * 24 * 60 * 60 * 1000;
+
+export function clip(value, max = 80) {
+    return String(value ?? '').trim().slice(0, max);
+}
+
+export function deviceFromBody(uid, body = {}, now = Date.now()) {
+    const token = clip(body.token, 4096);
+    if (token.length < TOKEN_MIN) {
+        const err = new Error('Falta el token del teléfono.');
+        err.status = 400;
+        throw err;
+    }
+    const types = Array.isArray(body.vehicleTypes) ? body.vehicleTypes : String(body.vehicleTypes || '').split(',');
+    const services = Array.isArray(body.serviceTypes) ? body.serviceTypes : String(body.serviceTypes || '').split(',');
+    const lat = Number(body.lat);
+    const lng = Number(body.lng);
+    return {
+        uid: clip(uid, 128),
+        token,
+        platform: clip(body.platform, 24),
+        role: clip(body.role, 24).toLowerCase(),
+        online: body.online === false || body.online === 0 ? 0 : (body.online ? 1 : 0),
+        zone_id: clip(body.zoneId || body.zone_id, 64).toLowerCase(),
+        city_id: clip(body.cityId || body.city_id, 64).toLowerCase(),
+        vehicle_type: clip(body.vehicleType || body.vehicle_type, 32).toLowerCase(),
+        vehicle_types: types.map((t) => clip(t, 32).toLowerCase()).filter(Boolean).slice(0, 8).join(','),
+        service_types: services.map((t) => clip(t, 32).toLowerCase()).filter(Boolean).slice(0, 8).join(','),
+        approval_status: clip(body.approvalStatus || body.approval_status, 24).toLowerCase(),
+        restricted: body.accountRestricted === true || body.restricted === 1 ? 1 : 0,
+        lat: Number.isFinite(lat) ? lat : null,
+        lng: Number.isFinite(lng) ? lng : null,
+        loc_updated_at: Number.isFinite(lat) ? now : 0,
+        store_id: clip(body.storeId || body.store_id, 128),
+        updated_at: now,
+    };
+}
+
+export function statusFromBody(body = {}, now = Date.now()) {
+    const patch = { updated_at: now };
+    if (body.online != null) patch.online = body.online === false || body.online === 0 ? 0 : 1;
+    if (body.role) patch.role = clip(body.role, 24).toLowerCase();
+    if (body.zoneId || body.zone_id) patch.zone_id = clip(body.zoneId || body.zone_id, 64).toLowerCase();
+    if (body.cityId || body.city_id) patch.city_id = clip(body.cityId || body.city_id, 64).toLowerCase();
+    if (body.vehicleType || body.vehicle_type) patch.vehicle_type = clip(body.vehicleType || body.vehicle_type, 32).toLowerCase();
+    if (body.approvalStatus || body.approval_status) patch.approval_status = clip(body.approvalStatus || body.approval_status, 24).toLowerCase();
+    if (body.accountRestricted != null) patch.restricted = body.accountRestricted ? 1 : 0;
+    if (body.storeId || body.store_id) patch.store_id = clip(body.storeId || body.store_id, 128);
+    const lat = Number(body.lat);
+    const lng = Number(body.lng);
+    if (Number.isFinite(lat) && Number.isFinite(lng)) {
+        patch.lat = lat;
+        patch.lng = lng;
+        patch.loc_updated_at = now;
+    }
+    return patch;
+}
+
+/** Filas de D1 → la forma que ya usa pickRecipients: { uid, user, loc, tokens }. */
+export function driversFromDeviceRows(rows, now = Date.now()) {
+    const cutoff = now - TOKEN_MAX_AGE_MS;
+    const byUid = new Map();
+    for (const row of rows || []) {
+        if (!row?.uid || !row.token) continue;
+        if (row.updated_at && row.updated_at < cutoff) continue;
+        let entry = byUid.get(row.uid);
+        if (!entry) {
+            const types = String(row.vehicle_types || '').split(',').filter(Boolean);
+            if (row.vehicle_type && !types.includes(row.vehicle_type)) types.push(row.vehicle_type);
+            entry = {
+                uid: row.uid,
+                tokens: [],
+                user: {
+                    role: row.role || '',
+                    vehicleType: row.vehicle_type || '',
+                    vehicles: types.map((type) => ({ type, approvalStatus: row.approval_status || '' })),
+                    serviceZoneId: row.zone_id || '',
+                    cityId: row.city_id || row.zone_id || '',
+                    approvalStatus: row.approval_status || '',
+                    accountRestricted: row.restricted === 1,
+                    storeId: row.store_id || '',
+                    serviceTypes: String(row.service_types || '').split(',').filter(Boolean),
+                },
+                loc: {
+                    online: row.online === 1,
+                    vehicleType: row.vehicle_type || '',
+                    serviceZoneId: row.zone_id || '',
+                    cityId: row.city_id || '',
+                    lat: row.lat,
+                    lng: row.lng,
+                    updatedAt: row.loc_updated_at || row.updated_at || 0,
+                    approvalStatus: row.approval_status || '',
+                },
+            };
+            byUid.set(row.uid, entry);
+        }
+        if (!entry.tokens.includes(row.token)) entry.tokens.push(row.token);
+    }
+    return [...byUid.values()];
+}
+
+const DEVICE_COLS = [
+    'uid', 'token', 'platform', 'role', 'online', 'zone_id', 'city_id', 'vehicle_type',
+    'vehicle_types', 'service_types', 'approval_status', 'restricted', 'lat', 'lng',
+    'loc_updated_at', 'store_id', 'updated_at',
+];
+
+export function createD1PushDb(d1) {
+    return {
+        async upsertDevice(row) {
+            const placeholders = DEVICE_COLS.map(() => '?').join(', ');
+            const updates = DEVICE_COLS.filter((c) => c !== 'uid' && c !== 'token')
+                .map((c) => `${c}=excluded.${c}`).join(', ');
+            await d1.prepare(
+                `INSERT INTO push_devices (${DEVICE_COLS.join(', ')}) VALUES (${placeholders})
+                 ON CONFLICT(uid, token) DO UPDATE SET ${updates}`
+            ).bind(...DEVICE_COLS.map((c) => row[c] ?? null)).run();
+        },
+        async updateStatus(uid, patch) {
+            const keys = Object.keys(patch);
+            if (!keys.length) return 0;
+            const sets = keys.map((k) => `${k}=?`).join(', ');
+            const res = await d1.prepare(`UPDATE push_devices SET ${sets} WHERE uid=?`)
+                .bind(...keys.map((k) => patch[k] ?? null), uid).run();
+            return res?.meta?.changes || 0;
+        },
+        async listDevices() {
+            const res = await d1.prepare(
+                'SELECT * FROM push_devices ORDER BY updated_at DESC LIMIT ?'
+            ).bind(LIST_MAX).all();
+            return res?.results || [];
+        },
+        async getOutbox(kind, id) {
+            return d1.prepare('SELECT * FROM alert_outbox WHERE kind=? AND ref_id=?').bind(kind, id).first();
+        },
+        async saveOutbox(row) {
+            await d1.prepare(
+                `INSERT INTO alert_outbox (kind, ref_id, payload, created_at, done, tries, claim_at, last_error)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                 ON CONFLICT(kind, ref_id) DO UPDATE SET
+                   payload=excluded.payload,
+                   done=excluded.done,
+                   tries=excluded.tries,
+                   claim_at=excluded.claim_at,
+                   last_error=excluded.last_error`
+            ).bind(
+                row.kind, row.id, JSON.stringify(row.payload || {}),
+                row.created_at, row.done ? 1 : 0, row.tries || 0, row.claim_at || 0, row.last_error || ''
+            ).run();
+        },
+        async pendingOutbox(now, maxAgeMs) {
+            const res = await d1.prepare(
+                `SELECT * FROM alert_outbox
+                 WHERE done=0 AND tries<3 AND created_at>?
+                 ORDER BY created_at ASC LIMIT 40`
+            ).bind(now - maxAgeMs).all();
+            return (res?.results || []).map((row) => ({
+                ...row,
+                id: row.ref_id,
+                payload: parsePayload(row.payload),
+            }));
+        },
+    };
+}
+
+function parsePayload(raw) {
+    if (raw && typeof raw === 'object') return raw;
+    try { return JSON.parse(raw || '{}'); } catch (_) { return {}; }
+}
+
+/** Doble de D1 en memoria, para las pruebas. */
+export function createMemoryPushDb() {
+    const devices = new Map();
+    const outbox = new Map();
+    const key = (uid, token) => `${uid}\0${token}`;
+    const okey = (kind, id) => `${kind}\0${id}`;
+    return {
+        async upsertDevice(row) {
+            devices.set(key(row.uid, row.token), { ...row });
+        },
+        async updateStatus(uid, patch) {
+            let n = 0;
+            for (const [k, row] of devices) {
+                if (row.uid !== uid) continue;
+                devices.set(k, { ...row, ...patch });
+                n += 1;
+            }
+            return n;
+        },
+        async listDevices() {
+            return [...devices.values()].sort((a, b) => b.updated_at - a.updated_at).slice(0, LIST_MAX);
+        },
+        async getOutbox(kind, id) {
+            return outbox.get(okey(kind, id)) || null;
+        },
+        async saveOutbox(row) {
+            const prev = outbox.get(okey(row.kind, row.id)) || {};
+            outbox.set(okey(row.kind, row.id), {
+                ...prev,
+                ...row,
+                payload: row.payload,
+                ref_id: row.id,
+            });
+        },
+        async pendingOutbox(now, maxAgeMs) {
+            return [...outbox.values()].filter((row) => !row.done && (row.tries || 0) < 3 && now - row.created_at < maxAgeMs);
+        },
+    };
+}

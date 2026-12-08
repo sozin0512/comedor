@@ -94,7 +94,7 @@ async function readJson(request) {
 export function createHandler(deps) {
     const { config } = deps;
 
-    async function who(request) {
+    async function who(request, { skipRole = false } = {}) {
         const token = bearer(request);
         if (!token) return { decoded: null, actor: actorFrom(null, null), tokenError: false };
         let decoded = null;
@@ -104,6 +104,10 @@ export function createHandler(deps) {
             decoded = null;
         }
         if (!decoded?.uid) return { decoded: null, actor: actorFrom(null, null), tokenError: true };
+        // Los avisos no leen Firestore: el ID token se verifica con las claves públicas de Google.
+        if (skipRole) {
+            return { decoded, actor: actorFrom(decoded, { staff: false, admin: false }), tokenError: false };
+        }
         const access = await resolveAccess(decoded, deps.getRoleDoc);
         return { decoded, actor: actorFrom(decoded, access), access, tokenError: false };
     }
@@ -129,11 +133,15 @@ export function createHandler(deps) {
             if (path === '/v1/presign/upload') return await handleUpload(request, cors, body);
             if (path === '/v1/presign/read') return await handleRead(request, cors, body);
             if (path === '/v1/objects/delete') return await handleDelete(request, cors, body);
+            if (path === '/v1/push/register' && deps.registerPushDevice) return await handlePushRegister(request, cors, body);
+            if (path === '/v1/push/status' && deps.updatePushStatus) return await handlePushStatus(request, cors, body);
             if (path === '/v1/trips/notify-new' && deps.processTripAlert) return await handleTripNotify(request, cors, body, ctx);
+            if (path === '/v1/orders/notify-new' && deps.processOrderAlert) return await handleOrderNotify(request, cors, body, ctx);
             if (path === '/v1/trips/notify-event' && deps.processTripEvent) return await handleTripEvent(request, cors, body, ctx);
             if (path === '/v1/public/dataset' && deps.loadPublicDataset) return await handlePublicDataset(request, cors, body, ctx);
             return json(cors, 404, { error: 'not-found', message: 'No existe.' });
-        } catch (_) {
+        } catch (err) {
+            console.error('[worker] handler', path, err?.stack || err?.message || err);
             return json(cors, 500, { error: 'internal', message: 'No se pudo preparar el archivo.' });
         }
     };
@@ -224,21 +232,81 @@ export function createHandler(deps) {
      * La app avisa «creé este viaje»: el aviso a conductores sale enseguida en
      * segundo plano (el cron lo cubre si esto falla). Solo usuarios con sesión.
      */
-    async function handleTripNotify(request, cors, body, ctx) {
-        const auth = await who(request);
+    async function handlePushRegister(request, cors, body) {
+        const auth = await who(request, { skipRole: true });
         if (auth.tokenError || !auth.actor.signedIn) {
             return json(cors, 401, { error: 'unauthenticated', message: 'Inicia sesión.' });
         }
-        const tripId = String(body.tripId || '').trim();
+        try {
+            await deps.registerPushDevice(auth.actor.uid, body);
+        } catch (err) {
+            console.error('[push] register', auth.actor.uid, err?.message || err);
+            return json(cors, err.status || 500, { error: 'push-register', message: err.message || 'No se guardó el teléfono.' });
+        }
+        return json(cors, 200, { ok: true });
+    }
+
+    async function handlePushStatus(request, cors, body) {
+        const auth = await who(request, { skipRole: true });
+        if (auth.tokenError || !auth.actor.signedIn) {
+            return json(cors, 401, { error: 'unauthenticated', message: 'Inicia sesión.' });
+        }
+        try {
+            const updated = await deps.updatePushStatus(auth.actor.uid, body);
+            return json(cors, 200, { ok: true, updated });
+        } catch (err) {
+            console.error('[push] status', auth.actor.uid, err?.message || err);
+            return json(cors, 500, { error: 'push-status', message: err.message || 'No se actualizó el estado.' });
+        }
+    }
+
+    async function handleTripNotify(request, cors, body, ctx) {
+        const auth = await who(request, { skipRole: true });
+        if (auth.tokenError || !auth.actor.signedIn) {
+            return json(cors, 401, { error: 'unauthenticated', message: 'Inicia sesión.' });
+        }
+        const tripId = String(body.tripId || body.trip?.id || '').trim();
         if (!/^[A-Za-z0-9_-]{6,64}$/.test(tripId)) {
             return json(cors, 400, { error: 'bad-request', message: 'Falta el viaje.' });
         }
-        const work = Promise.resolve().then(() => deps.processTripAlert(tripId)).catch(() => null);
+        if (!body.trip || typeof body.trip !== 'object') {
+            return json(cors, 400, { error: 'bad-request', message: 'Falta el viaje en el cuerpo.' });
+        }
+        const work = Promise.resolve().then(() => deps.processTripAlert(tripId, body.trip)).catch((err) => {
+            console.error('[trip-alert] notify-new', tripId, err?.stack || err?.message || err);
+            return { error: String(err?.message || err) };
+        });
         if (ctx && typeof ctx.waitUntil === 'function') {
             ctx.waitUntil(work);
             return json(cors, 202, { ok: true, queued: true });
         }
         const result = await work;
+        if (result?.error) return json(cors, 502, { error: 'push-failed', message: result.error });
+        return json(cors, 200, { ok: true, result });
+    }
+
+    async function handleOrderNotify(request, cors, body, ctx) {
+        const auth = await who(request, { skipRole: true });
+        if (auth.tokenError || !auth.actor.signedIn) {
+            return json(cors, 401, { error: 'unauthenticated', message: 'Inicia sesión.' });
+        }
+        const orderId = String(body.orderId || body.order?.id || '').trim();
+        if (!/^[A-Za-z0-9_-]{6,64}$/.test(orderId)) {
+            return json(cors, 400, { error: 'bad-request', message: 'Falta el pedido.' });
+        }
+        if (!body.order || typeof body.order !== 'object' || !body.order.ownerId) {
+            return json(cors, 400, { error: 'bad-request', message: 'Falta el pedido en el cuerpo.' });
+        }
+        const work = Promise.resolve().then(() => deps.processOrderAlert(orderId, body.order)).catch((err) => {
+            console.error('[order-alert] notify-new', orderId, err?.stack || err?.message || err);
+            return { error: String(err?.message || err) };
+        });
+        if (ctx && typeof ctx.waitUntil === 'function') {
+            ctx.waitUntil(work);
+            return json(cors, 202, { ok: true, queued: true });
+        }
+        const result = await work;
+        if (result?.error) return json(cors, 502, { error: 'push-failed', message: result.error });
         return json(cors, 200, { ok: true, result });
     }
 
@@ -256,7 +324,10 @@ export function createHandler(deps) {
             return json(cors, 400, { error: 'bad-request', message: 'Falta el viaje.' });
         }
         const caller = { uid: auth.actor.uid, staff: auth.actor.staff === true || auth.actor.admin === true };
-        const work = Promise.resolve().then(() => deps.processTripEvent(tripId, caller)).catch(() => null);
+        const work = Promise.resolve().then(() => deps.processTripEvent(tripId, caller)).catch((err) => {
+            console.error('[trip-event] notify-event', tripId, err?.stack || err?.message || err);
+            return { error: String(err?.message || err) };
+        });
         if (ctx && typeof ctx.waitUntil === 'function') {
             ctx.waitUntil(work);
             return json(cors, 202, { ok: true, queued: true });

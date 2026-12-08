@@ -866,7 +866,35 @@ export async function saveFcmToken(db, appId, uid, token, platform = 'web') {
         pruneStaleFcmTokens(db, appId, uid, token).catch(() => {});
     }
     claimFcmTokenOnServer(uid, token, platform, deviceMeta);
+    publishPushDirectory(token, platform);
     return saved;
+}
+
+/** D1, aunque Firestore esté en 429. El uid lo toma el Worker del ID token. */
+function publishPushDirectory(token, platform) {
+    const profile = (typeof window !== 'undefined' && window.userProfile) || {};
+    const loc = (typeof window !== 'undefined' && (window.currentDriverTrackPos || window._lastDriverFirebasePos)) || {};
+    const role = String(profile.role || '');
+    const vehicles = Array.isArray(profile.vehicles) ? profile.vehicles.map((v) => v?.type).filter(Boolean) : [];
+    const merchant = role === 'merchant' || role === 'business';
+    const body = {
+        token,
+        platform,
+        role,
+        online: merchant ? true : !!window.isDriverOnlineActive?.(),
+        zoneId: profile.serviceZoneId || profile.cityId || '',
+        cityId: profile.cityId || profile.serviceZoneId || '',
+        vehicleType: profile.vehicleType || '',
+        vehicleTypes: vehicles,
+        approvalStatus: profile.approvalStatus || '',
+        accountRestricted: !!profile.accountRestricted,
+        lat: loc.lat ?? null,
+        lng: loc.lng ?? null,
+        storeId: profile.storeId || profile.activeStoreId || '',
+    };
+    import('./storage.js').then((mod) => mod.registerPushDirectory(body)).catch((err) => {
+        console.warn('[push] directorio', err?.message || err);
+    });
 }
 
 /**
