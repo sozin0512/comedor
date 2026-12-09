@@ -192,10 +192,93 @@ export async function deleteStoredObject(pathOrRef) {
  * cerrada (antes lo hacía Cloud Functions). No espera ni falla: si no responde,
  * el Worker lo revisa solo cada minuto.
  */
-export function notifyTripCreated(tripId) {
+function plainTime(value) {
+    if (typeof value === "number" && Number.isFinite(value)) return value;
+    if (typeof value?.toMillis === "function") return value.toMillis();
+    if (value instanceof Date) return value.getTime();
+    return Date.now();
+}
+
+/** Lo que el Worker necesita para elegir conductores, sin leer Firestore. */
+export function tripAlertSnapshot(trip) {
+    const t = trip || {};
+    return {
+        status: t.status || "pending",
+        serviceType: t.serviceType || "auto",
+        serviceZoneId: t.serviceZoneId || t.cityId || null,
+        cityId: t.cityId || null,
+        origin: String(t.origin || "").slice(0, 80),
+        destination: String(t.destination || "").slice(0, 80),
+        originLat: t.originLat ?? null,
+        originLng: t.originLng ?? null,
+        price: t.price || "",
+        createdAt: plainTime(t.createdAt),
+        declinedDriverIds: Array.isArray(t.declinedDriverIds) ? t.declinedDriverIds.slice(0, 40) : [],
+        offeredToDriverId: t.offeredToDriverId || null,
+        candidateDriverIds: Array.isArray(t.candidateDriverIds) ? t.candidateDriverIds.slice(0, 40) : [],
+        offerPhase: t.offerPhase || null,
+        offerExpiresAtMs: t.offerExpiresAtMs || null,
+        rideCategory: t.rideCategory || null,
+        storeDelivery: t.storeDelivery === true,
+        createdByMerchant: t.createdByMerchant === true,
+        merchantId: t.merchantId || null,
+        deliveryZoneName: t.deliveryZoneName || null,
+        originPlaceName: t.originPlaceName || null,
+        deliveryVehicle: t.deliveryVehicle || t.deliveryDetails?.deliveryVehicle || null,
+        allowedDriverVehicles: Array.isArray(t.allowedDriverVehicles) ? t.allowedDriverVehicles : null,
+        deliveryDetails: t.deliveryDetails?.restaurant ? { restaurant: String(t.deliveryDetails.restaurant).slice(0, 40) } : null,
+        scheduledFor: t.scheduledFor || null,
+        staffCreatedBy: t.staffCreatedBy || null,
+        staffCreatedClientClaimed: t.staffCreatedClientClaimed === true,
+        isDemandSimulation: t.isDemandSimulation === true,
+        driverId: t.driverId || null,
+        createdVia: t.createdVia || null,
+        storeOrderId: t.storeOrderId || null,
+    };
+}
+
+export function notifyTripCreated(tripId, trip) {
     const id = String(tripId || "").trim();
     if (!id) return;
-    postService("/v1/trips/notify-new", { tripId: id }).catch(() => {});
+    postService("/v1/trips/notify-new", { tripId: id, trip: tripAlertSnapshot(trip) }).catch((err) => {
+        console.warn("[push] viaje", err?.message || err);
+    });
+}
+
+export function notifyOrderCreated(orderId, order) {
+    const id = String(orderId || "").trim();
+    if (!id || !order?.ownerId) return;
+    const items = Array.isArray(order.items) ? order.items.slice(0, 3).map((item) => ({
+        qty: item?.qty || 1,
+        name: String(item?.name || "producto").slice(0, 40),
+    })) : [];
+    postService("/v1/orders/notify-new", {
+        orderId: id,
+        order: {
+            ownerId: order.ownerId,
+            status: order.status || "pending",
+            storeId: order.storeId || "",
+            storeName: order.storeName || "",
+            clientName: order.clientName || "",
+            items,
+            itemsTotal: order.itemsTotal ?? null,
+        },
+    }).catch((err) => {
+        console.warn("[push] pedido", err?.message || err);
+    });
+}
+
+/** Guarda el teléfono y el estado en D1. Firestore sigue aparte, si responde. */
+export function registerPushDirectory(payload) {
+    postService("/v1/push/register", payload || {}).catch((err) => {
+        console.warn("[push] directorio", err?.message || err);
+    });
+}
+
+export function syncPushStatus(payload) {
+    postService("/v1/push/status", payload || {}).catch((err) => {
+        console.warn("[push] estado", err?.message || err);
+    });
 }
 
 const tripEventTimers = new Map();
@@ -229,6 +312,9 @@ export function tripIdFromPath(path) {
 if (typeof window !== "undefined") {
     window.hrNotifyTripCreated = notifyTripCreated;
     window.hrNotifyTripChanged = notifyTripChanged;
+    window.hrNotifyOrderCreated = notifyOrderCreated;
+    window.hrSyncPushStatus = syncPushStatus;
+    window.hrRegisterPushDirectory = registerPushDirectory;
 }
 
 function mediaAttr(el) {

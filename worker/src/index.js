@@ -10,6 +10,8 @@ import { createTripAlerts } from './trip-alerts.js';
 import { createTripEvents } from './trip-events.js';
 import { sendJobs } from './fcm.js';
 import { PUBLIC_DATASETS } from './public-data.js';
+import { createD1PushDb, deviceFromBody, statusFromBody } from './push-directory.js';
+import { createPushAlerts } from './push-alerts.js';
 
 export { configFromEnv };
 
@@ -31,6 +33,19 @@ function pushDeps(env) {
  * (enlace del Worker consigo mismo, env.PUSH) para no pasar el límite de
  * subpeticiones del plan gratis. Sin el enlace, se manda aquí mismo.
  */
+function d1Alerts(env) {
+    if (!env.PUSH_DB) return null;
+    const { config, getToken } = pushDeps(env);
+    const sendBatch = env.PUSH && typeof env.PUSH.sendJobs === 'function'
+        ? (jobs) => env.PUSH.sendJobs(jobs)
+        : (jobs) => sendJobs({ projectId: config.projectId, getToken }, jobs);
+    return createPushAlerts({
+        db: createD1PushDb(env.PUSH_DB),
+        sendBatch,
+        log: (...a) => console.log('[push]', ...a),
+    });
+}
+
 export function createTripAlertRuntime(env) {
     const { config, getToken } = pushDeps(env);
     const fs = createFirestoreRest({ projectId: config.projectId, getToken });
@@ -118,10 +133,34 @@ export function createRuntime(env) {
         presignUpload: (opts) => r2.presignUpload(opts),
         presignRead: (opts) => r2.presignRead(opts),
         deleteObject: (opts) => r2.deleteObject(opts),
-        processTripAlert: (tripId) => {
-            alerts = alerts || createTripAlertRuntime(env);
-            // Sin esperar aquí: el VIP (18 s) lo avisa el cron del minuto siguiente.
-            return alerts.processTrip(tripId, { allowWait: false });
+        registerPushDevice: async (uid, body) => {
+            if (!env.PUSH_DB) {
+                const err = new Error('Falta la base D1 de avisos.');
+                err.status = 500;
+                throw err;
+            }
+            const row = deviceFromBody(uid, body);
+            await createD1PushDb(env.PUSH_DB).upsertDevice(row);
+        },
+        updatePushStatus: async (uid, body) => {
+            if (!env.PUSH_DB) return 0;
+            return createD1PushDb(env.PUSH_DB).updateStatus(uid, statusFromBody(body));
+        },
+        processTripAlert: (tripId, trip) => {
+            const directory = d1Alerts(env);
+            if (!directory) {
+                const err = new Error('Falta la base D1 de avisos.');
+                return Promise.reject(err);
+            }
+            return directory.notifyTrip(tripId, trip);
+        },
+        processOrderAlert: (orderId, order) => {
+            const directory = d1Alerts(env);
+            if (!directory) {
+                const err = new Error('Falta la base D1 de avisos.');
+                return Promise.reject(err);
+            }
+            return directory.notifyOrder(orderId, order);
         },
         loadPublicDataset: (name, ctx) => loadPublicDataset(env, name, ctx),
         processTripEvent: async (tripId, caller) => {
@@ -129,7 +168,10 @@ export function createRuntime(env) {
             alerts = alerts || createTripAlertRuntime(env);
             // Pedido de tienda en rotación: el turno cambia cada 15 s; avisar ya al de turno
             // (el cron de cada minuto llega tarde). Después, los avisos a la otra parte.
-            const alert = await alerts.processTrip(tripId, { allowWait: false }).catch(() => null);
+            const alert = await alerts.processTrip(tripId, { allowWait: false }).catch((err) => {
+                console.error('[trip-event] alert', tripId, err?.message || err);
+                return { error: String(err?.message || err) };
+            });
             const event = await events.processTripEvent(tripId, caller);
             return { alert, event };
         },
@@ -141,7 +183,8 @@ export default {
         try {
             const handler = createRuntime(env);
             return await handler(request, ctx);
-        } catch (_) {
+        } catch (err) {
+            console.error('[worker] fetch', err?.stack || err?.message || err);
             return new Response(JSON.stringify({
                 error: 'internal',
                 message: 'No se pudo preparar el archivo.',
@@ -152,12 +195,17 @@ export default {
         }
     },
 
-    /** Cada minuto: viajes pendientes recientes que todavía nadie avisó. */
+    /** Cada minuto: reintenta avisos guardados en D1. No lee Firestore. */
     async scheduled(_event, env, ctx) {
-        if (!env.FIREBASE_SERVICE_ACCOUNT_JSON) return;
-        const alerts = createTripAlertRuntime(env);
+        const alerts = d1Alerts(env);
+        if (!alerts) {
+            console.error('[push] sweep sin D1');
+            return;
+        }
         ctx.waitUntil(alerts.sweep().then((r) => {
-            if (r.length) console.log('[trip-alert] sweep', JSON.stringify(r));
-        }).catch((e) => console.warn('[trip-alert] sweep', e?.message || e)));
+            if (r.length) console.log('[push] sweep', JSON.stringify(r));
+        }).catch((err) => {
+            console.error('[push] sweep', err?.stack || err?.message || err);
+        }));
     },
 };

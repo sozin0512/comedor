@@ -21,6 +21,13 @@ binding = "PUSH"
 service = "honduraite-storage"
 entrypoint = "PushSender"
 
+# Teléfonos y avisos pendientes. El id lo imprime `wrangler d1 create honduraite-push`.
+[[d1_databases]]
+binding = "PUSH_DB"
+database_name = "honduraite-push"
+database_id = "2fa633b4-2698-4d5e-926b-ce134d853b37"
+migrations_dir = "schema"
+
 # Registros del Worker (para ver errores de los avisos en el panel de Cloudflare).
 [observability]
 enabled = true

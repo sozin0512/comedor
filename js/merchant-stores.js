@@ -5142,6 +5142,7 @@ async function placeOrder(orderOpts = {}) {
             updatedAt: serverTimestamp(),
         };
         const placedRef = await addDoc(publicCol('store_orders'), payload);
+        try { window.hrNotifyOrderCreated?.(placedRef.id, payload); } catch (_) {}
         if (viewingStore?.id) {
             recordStoreSaleActivity(viewingStore.id, { nowMs: Date.now() });
         }
@@ -7583,7 +7584,7 @@ async function createDeliveryTripForOrder(order) {
             await window.advanceSequentialTripOffer(tripRef.id);
         }
     } catch (_) {}
-    try { window.hrNotifyTripCreated?.(tripRef.id); } catch (_) {}
+    try { window.hrNotifyTripCreated?.(tripRef.id, tripPayload); } catch (_) {}
     // Sigue «Listo» hasta que un conductor acepte: el servidor lo pasa a «En camino» (store-order-sync.js).
     await updateDoc(publicDoc('store_orders', order.id), {
         status: 'ready',

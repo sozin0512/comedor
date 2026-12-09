@@ -43,6 +43,16 @@ Secretos (`wrangler secret put`). No van en git ni en el toml:
 | `R2_SECRET_ACCESS_KEY` | Secret de ese token. Se muestra una sola vez |
 | `FIREBASE_SERVICE_ACCOUNT_JSON` | JSON completo de la cuenta de servicio de Firebase (Project settings → Service accounts → Generate new private key) |
 
+## Avisos sin Firestore
+
+Los pushes de viaje nuevo y de pedido nuevo no leen Firestore. Los teléfonos están en D1 (`PUSH_DB`, base `honduraite-push`). El esquema es `schema/001_push.sql`.
+
+Crear la base, aplicar el esquema, desplegar y sembrar (solo cuando Firestore responde) está descrito para Josue en el informe del PR. No forma parte de un `wrangler deploy` automático.
+
+`POST /v1/push/register` y `POST /v1/push/status` guardan el token y si el conductor está en línea. `POST /v1/trips/notify-new` y `POST /v1/orders/notify-new` reciben el viaje o el pedido en el cuerpo. El cron reintenta la bandeja de D1.
+
+El plan completo para salir de Firestore está en `docs/migracion-cloudflare.md`.
+
 ## Desplegar
 
 Desde la raíz del repo, con la cuenta de Cloudflare de Josue (la misma de los buckets):
