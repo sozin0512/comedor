@@ -3595,6 +3595,7 @@ window.recoverGoogleMapAfterResume = function recoverGoogleMapAfterResume(reason
 };
            
   window.removeDriverMarker = (driverId) => {
+    try {
     const sm = window._hrAssignedMarkerSmooth?.[driverId];
     if (sm) {
       if (sm.anim) cancelAnimationFrame(sm.anim);
@@ -3609,6 +3610,10 @@ window.recoverGoogleMapAfterResume = function recoverGoogleMapAfterResume(reason
     }
     delete window.driverMarkers[driverId];
     if (window._driverMarkerMeta) delete window._driverMarkerMeta[driverId];
+    } catch (err) {
+      console.warn('[marker] quitar', err?.message || err);
+      try { delete window.driverMarkers?.[driverId]; } catch (_) {}
+    }
   };
 
   window.clearNearbyDriverMarkers = (exceptId = null) => {
@@ -4255,7 +4260,46 @@ window.recoverGoogleMapAfterResume = function recoverGoogleMapAfterResume(reason
     return { ...raw, snapped: false };
   };
 
+  /**
+   * AdvancedMarkerElement: .position / .title / .content.
+   * google.maps.Marker y el marcador OSM: setPosition, setIcon, setTitle.
+   * El OSM de v146 tenía setPosition y no setTitle: m.setTitle tronaba y el
+   * pulso de GPS se cortaba. Cada llamada se prueba y un fallo no sale de aquí.
+   */
+  function applyDriverMarkerPatch(marker, patch = {}) {
+    const fn = window.__hrApplyDriverMarkerPatch;
+    if (typeof fn === 'function') {
+      try { return fn(marker, patch); } catch (_) { return false; }
+    }
+    if (!marker || typeof marker !== 'object') return false;
+    try {
+      if (patch.position != null) {
+        if (typeof marker.setPosition === 'function') marker.setPosition(patch.position);
+        else marker.position = patch.position;
+      }
+    } catch (_) {}
+    try {
+      if (patch.icon != null && typeof marker.setIcon === 'function') marker.setIcon(patch.icon);
+    } catch (_) {}
+    try {
+      if (patch.content != null) marker.content = patch.content;
+    } catch (_) {}
+    try {
+      if (patch.title != null) {
+        if (typeof marker.setTitle === 'function') marker.setTitle(patch.title);
+        else {
+          marker.title = patch.title;
+          const el = marker.content || marker._el;
+          if (el && typeof el === 'object') el.title = String(patch.title);
+        }
+      }
+    } catch (_) {}
+    return true;
+  }
+  window.applyDriverMarkerPatch = applyDriverMarkerPatch;
+
   window.updateDriverMarker = (driverId, lat, lng, isSelf = false, options = {}) => {
+    try {
     if (!isSelf && options.variant === 'assigned' && !options._smoothed && !options.noSmooth
         && window.mapLoaded && window.gMap && typeof requestAnimationFrame === 'function') {
       window.smoothAssignedDriverMarker(driverId, lat, lng, options, (id, la, ln, self, o) => {
@@ -4273,9 +4317,13 @@ window.recoverGoogleMapAfterResume = function recoverGoogleMapAfterResume(reason
       return;
     }
     return window._updateDriverMarkerRaw(driverId, lat, lng, isSelf, options);
+    } catch (err) {
+      console.warn('[marker] no se pudo mover el carro', err?.message || err);
+    }
   };
 
   window._updateDriverMarkerRaw = (driverId, lat, lng, isSelf = false, options = {}) => {
+    try {
     if (!window.mapLoaded || !window.gMap) return;
 
     const pos = { lat, lng };
@@ -4363,14 +4411,7 @@ window.recoverGoogleMapAfterResume = function recoverGoogleMapAfterResume(reason
         const hasAdvanced = !!(google.maps?.marker?.AdvancedMarkerElement);
         if (window.driverMarkers[driverId]) {
             const m = window.driverMarkers[driverId];
-            if (m.position !== undefined) {
-                m.position = pos;
-                m.content = markerContent;
-                m.title = title;
-            } else if (typeof m.setPosition === 'function') {
-                m.setPosition(pos);
-                m.setTitle(title);
-            }
+            applyDriverMarkerPatch(m, { position: pos, title, content: markerContent });
             window._driverMarkerMeta[driverId] = {
                 contentEl: markerContent,
                 styleKey,
@@ -4419,19 +4460,17 @@ window.recoverGoogleMapAfterResume = function recoverGoogleMapAfterResume(reason
 
         if (window.driverMarkers[driverId]) {
             const m = window.driverMarkers[driverId];
-            if (typeof m.setPosition === 'function') {
-                m.setPosition(pos);
-                m.setIcon(icon);
-                m.setTitle(title);
-            } else {
-                m.position = pos;
-                m.title = title;
-                const img = document.createElement('img');
-                img.src = icon.url;
-                img.style.width = (icon.scaledSize ? icon.scaledSize.width : 32) + 'px';
-                img.style.height = (icon.scaledSize ? icon.scaledSize.height : 32) + 'px';
-                m.content = img;
-            }
+            const img = document.createElement('img');
+            img.src = icon.url;
+            img.alt = '';
+            img.style.width = (icon.scaledSize ? icon.scaledSize.width : 32) + 'px';
+            img.style.height = (icon.scaledSize ? icon.scaledSize.height : 32) + 'px';
+            applyDriverMarkerPatch(m, {
+                position: pos,
+                title,
+                icon: typeof m.setIcon === 'function' ? icon : undefined,
+                content: typeof m.setIcon === 'function' ? undefined : img,
+            });
         } else {
             const hasAdvanced = window.canUseAdvancedMapMarkers?.() ?? false;
             if (hasAdvanced) {
@@ -4488,14 +4527,24 @@ window.recoverGoogleMapAfterResume = function recoverGoogleMapAfterResume(reason
                     }
                 }
             }
-            if (window.canViewOpsFleetMap?.()) {
-                google.maps.event.addListener(window.driverMarkers[driverId], 'click', () => {
+            const created = window.driverMarkers[driverId];
+            if (created && window.canViewOpsFleetMap?.()) {
+                const onFleetClick = () => {
                     if (!isSelf) {
                         (window.openStaffFleetDriverPanel || window.showDriverFullDetails)?.(driverId, driverName || title);
                     }
-                });
+                };
+                try {
+                    if (typeof created.addListener === 'function') created.addListener('click', onFleetClick);
+                    else google.maps?.event?.addListener?.(created, 'click', onFleetClick);
+                } catch (err) {
+                    console.warn('[marker] click', err?.message || err);
+                }
             }
         }
+    }
+    } catch (err) {
+      console.warn('[marker] no se pudo mover el carro', err?.message || err);
     }
   };
 
