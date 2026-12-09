@@ -727,9 +727,8 @@ export function openCancelConfirmModal(opts = {}) {
             try { modal.remove(); } catch (_) {}
             resolve(ok);
         };
-        // «Toque fantasma»: la app abre este modal en pointerup y el navegador manda después un
-        // click en el mismo punto, que caía en el fondo (= «no») y lo cerraba al instante.
-        // Ignorar toques en los primeros 450 ms.
+        // «Toque fantasma» en iPhone: el click que sigue al pointerup cae en el fondo
+        // (= «no») y cerraba el modal sin cancelar. «Sí, cancelar» siempre cuenta.
         const openedAt = (typeof performance !== "undefined" && performance.now) ? performance.now() : Date.now();
         const nowMs = () => ((typeof performance !== "undefined" && performance.now) ? performance.now() : Date.now());
         modal.addEventListener("click", (ev) => {
@@ -737,8 +736,9 @@ export function openCancelConfirmModal(opts = {}) {
             if (!btn) return;
             ev.preventDefault();
             ev.stopPropagation();
-            if (nowMs() - openedAt < 450) return;
-            finish(btn.getAttribute("data-cancel-confirm") === "yes");
+            const yes = btn.getAttribute("data-cancel-confirm") === "yes";
+            if (!yes && nowMs() - openedAt < 900) return;
+            finish(yes);
         });
         document.body.appendChild(modal);
     });

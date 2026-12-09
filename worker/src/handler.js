@@ -1,5 +1,6 @@
 import { authorize, storedValue, publicObjectUrl } from './permissions.js';
 import { resolveAccess, actorFrom } from './staff.js';
+import { matchTripRoute } from './trip-http.js';
 
 const MAX_BODY = 32 * 1024;
 
@@ -120,6 +121,10 @@ export function createHandler(deps) {
 
         if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
         if (request.method === 'GET' && path === '/health') return json(cors, 200, { ok: true });
+        // Viaje en D1. notify-new y notify-event siguen abajo (no coinciden con esta ruta).
+        if (deps.tripRequest && matchTripRoute(path)) {
+            return deps.tripRequest(request, cors, path);
+        }
         if (request.method !== 'POST') return json(cors, 404, { error: 'not-found', message: 'No existe.' });
 
         let body;

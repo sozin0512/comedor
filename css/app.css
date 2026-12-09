@@ -18077,6 +18077,10 @@
             font-weight: 900;
             letter-spacing: 0.08em;
             text-transform: uppercase;
+            pointer-events: auto;
+            touch-action: manipulation;
+            position: relative;
+            z-index: 2;
         }
 
         body.trip-active #trip-floats-layer:not(.hidden) {
