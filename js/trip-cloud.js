@@ -9,7 +9,39 @@
 
 const MARK_KEY = 'hr_cloud_trip_ids';
 const OFFER_MS = 12000;
-const POLL_MS = 8000;
+const POLL_MS = 4000;
+
+/** Qué hace el conductor al preguntar el viaje en el Worker. */
+export function driverPollDecision({ trip, missing, cloudTrip } = {}) {
+    const status = String(trip?.status || '');
+    if (status === 'cancelled' || status === 'canceled') {
+        return { leave: true, message: 'El pasajero canceló el viaje.' };
+    }
+    if (missing && cloudTrip) {
+        return { leave: true, message: 'El pasajero canceló el viaje.' };
+    }
+    return { leave: false, message: '' };
+}
+
+export function slimTripPayload(trip) {
+    const src = plainTripValue(trip) || {};
+    return {
+        origin: src.origin,
+        destination: src.destination,
+        originLat: src.originLat,
+        originLng: src.originLng,
+        destinationLat: src.destinationLat,
+        destinationLng: src.destinationLng,
+        serviceType: src.serviceType,
+        price: src.price,
+        priceNum: src.priceNum,
+        paymentMethod: src.paymentMethod,
+        clientName: src.clientName,
+        clientPhone: src.clientPhone,
+        serviceZoneId: src.serviceZoneId,
+        scheduledFor: src.scheduledFor,
+    };
+}
 
 export function tripBackendMode(config) {
     const mode = String(config?.tripBackend || 'auto');
@@ -125,22 +157,25 @@ export function createTripCloud({ config, getToken, fetchImpl, storage, WebSocke
             if (trip.backend === 'd1') mark(trip.id);
             try { onTrip(trip); } catch (_) {}
         };
-        const startPoll = () => {
-            if (poll || closed) return;
-            const tick = async () => {
-                try { apply((await request(`/v1/trips/${encodeURIComponent(tripId)}`, { method: 'GET' })).trip); }
-                catch (_) {}
-            };
-            tick();
-            poll = setInterval(tick, POLL_MS);
+        const tick = async () => {
+            if (closed) return;
+            try {
+                apply((await request(`/v1/trips/${encodeURIComponent(tripId)}`, { method: 'GET' })).trip);
+            } catch (err) {
+                if (err?.status === 404) {
+                    apply({ id: tripId, status: 'cancelled', backend: 'd1', missing: true });
+                }
+            }
         };
+        // El socket avisa al instante. El poll sigue aunque el socket se caiga o no abra.
+        tick();
+        poll = setInterval(tick, POLL_MS);
         const Socket = WebSocketImpl || (typeof WebSocket !== 'undefined' ? WebSocket : null);
-        if (!Socket) startPoll();
-        else {
+        if (Socket) {
             getToken().then((token) => {
                 if (closed) return;
                 const url = `${base().replace(/^http/, 'ws')}/v1/trips/${encodeURIComponent(tripId)}/ws?token=${encodeURIComponent(token)}`;
-                try { ws = new Socket(url); } catch (_) { startPoll(); return; }
+                try { ws = new Socket(url); } catch (_) { return; }
                 ws.onmessage = (ev) => {
                     try {
                         const msg = JSON.parse(ev.data);
@@ -148,8 +183,7 @@ export function createTripCloud({ config, getToken, fetchImpl, storage, WebSocke
                     } catch (_) {}
                 };
                 ws.onerror = () => { try { ws.close(); } catch (_) {} };
-                ws.onclose = () => { if (!closed) startPoll(); };
-            }).catch(() => startPoll());
+            }).catch(() => {});
         }
         return () => {
             closed = true;
@@ -164,18 +198,34 @@ export function createTripCloud({ config, getToken, fetchImpl, storage, WebSocke
         mark,
         isCloud,
         plainTripValue,
-        create(trip) {
-            return request('/v1/trips', { body: { trip: plainTripValue(trip) } }).then((data) => {
+        async create(trip) {
+            const finish = (data) => {
                 if (data.trip?.id) mark(data.trip.id);
                 offersEnabled = true;
                 return data.trip;
-            });
+            };
+            try {
+                return finish(await request('/v1/trips', { body: { trip: plainTripValue(trip) } }));
+            } catch (err) {
+                if (err.status !== 413 && err.status !== 400) throw err;
+                return finish(await request('/v1/trips', { body: { trip: slimTripPayload(trip) } }));
+            }
         },
         get(id) {
             return request(`/v1/trips/${encodeURIComponent(id)}`, { method: 'GET' }).then((data) => {
                 if (data.trip?.backend === 'd1') mark(data.trip.id);
                 return data.trip;
             });
+        },
+        async lookup(id) {
+            try {
+                const trip = await request(`/v1/trips/${encodeURIComponent(id)}`, { method: 'GET' }).then((data) => data.trip);
+                if (trip?.backend === 'd1') mark(trip.id);
+                return { trip: trip || null, missing: !trip };
+            } catch (err) {
+                if (err.status === 404 || err.code === 'not-found') return { trip: null, missing: true };
+                throw err;
+            }
         },
         accept(id, fields) {
             return request(`/v1/trips/${encodeURIComponent(id)}/accept`, {
@@ -185,8 +235,13 @@ export function createTripCloud({ config, getToken, fetchImpl, storage, WebSocke
                 return data.trip;
             });
         },
-        cancel(id) {
-            return request(`/v1/trips/${encodeURIComponent(id)}/cancel`, { body: {} }).then((data) => data.trip);
+        cancel(id, trip) {
+            return request(`/v1/trips/${encodeURIComponent(id)}/cancel`, {
+                body: { trip: plainTripValue(trip || {}) },
+            }).then((data) => {
+                if (data.trip?.id) mark(data.trip.id);
+                return data.trip;
+            });
         },
         applyPatch(id, patch) {
             return request(`/v1/trips/${encodeURIComponent(id)}/status`, {

@@ -105,8 +105,35 @@ export function createTripStore(d1, opts = {}) {
             return save(prev, next);
         },
 
-        async cancel(id, actor) {
+        async cancel(id, actor, snapshot) {
             const prev = await this.get(id);
+            if (!prev) {
+                // El viaje se creó en Firestore (el POST a D1 falló). Igual dejamos
+                // la cancelación aquí para que el conductor la vea sin cupo.
+                const src = snapshot && typeof snapshot === 'object' ? snapshot : {};
+                const clientId = String(src.clientId || '');
+                const driverId = String(src.driverId || '');
+                if (actor.uid !== clientId && actor.uid !== driverId) {
+                    throw fail(404, 'not-found', 'El viaje no existe.');
+                }
+                const ts = now();
+                const trip = {
+                    ...src,
+                    id: String(id),
+                    backend: 'd1',
+                    status: 'cancelled',
+                    clientId: clientId || actor.uid,
+                    driverId: driverId || null,
+                    cancelledBy: actor.uid,
+                    cancelledFromStatus: src.status || 'accepted',
+                    cancelledAt: ts,
+                    createdAt: src.createdAt || ts,
+                    updatedAt: ts,
+                    origin: src.origin || 'viaje',
+                    destination: src.destination || 'viaje',
+                };
+                return insert(trip);
+            }
             const next = cancelTrip(prev, actor, now());
             return save(prev, next);
         },

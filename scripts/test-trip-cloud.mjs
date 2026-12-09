@@ -9,7 +9,7 @@ async function loadEsm(rel) {
     const src = fs.readFileSync(new URL(rel, import.meta.url), 'utf8');
     return import(`data:text/javascript;charset=utf-8,${encodeURIComponent(src)}`);
 }
-const { tripBackendMode, plainTripValue, mergeOfferDocs, createTripCloud } = await loadEsm('../js/trip-cloud.js');
+const { tripBackendMode, plainTripValue, mergeOfferDocs, createTripCloud, driverPollDecision } = await loadEsm('../js/trip-cloud.js');
 
 assert.equal(tripBackendMode({}), 'auto');
 assert.equal(tripBackendMode({ tripBackend: 'firestore' }), 'firestore');
@@ -56,6 +56,10 @@ assert.match(calls[0].url, /\/v1\/trips$/);
 assert.equal(calls[0].auth, 'Bearer tok');
 assert.equal(JSON.parse(calls[0].body).trip.createdAt.$ts, 1);
 assert.equal(cloud.mode(), 'auto');
+assert.equal(driverPollDecision({ trip: { status: 'cancelled' } }).message, 'El pasajero canceló el viaje.');
+assert.equal(driverPollDecision({ missing: true, cloudTrip: true }).leave, true);
+assert.equal(driverPollDecision({ missing: true, cloudTrip: false }).leave, false);
+assert.equal(driverPollDecision({ trip: { status: 'accepted' } }).leave, false);
 
 const app = fs.readFileSync(new URL('../js/app.js', import.meta.url), 'utf8');
 const config = fs.readFileSync(new URL('../js/config.js', import.meta.url), 'utf8');

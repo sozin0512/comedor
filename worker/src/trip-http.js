@@ -95,7 +95,8 @@ export function createTripHttp({ store, verifyIdToken, room }) {
                 return json(cors, 200, { ok: true, trip });
             }
             if (request.method === 'POST' && route.action === 'cancel') {
-                const trip = await store.cancel(route.id, actor);
+                const body = await request.json().catch(() => ({}));
+                const trip = await store.cancel(route.id, actor, body.trip || null);
                 return json(cors, 200, { ok: true, trip });
             }
             if (request.method === 'POST' && route.action === 'status') {

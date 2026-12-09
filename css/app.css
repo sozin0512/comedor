@@ -62,9 +62,11 @@
         }
 
         body.capacitor-android {
-            /* Fallback solo si el nativo aún no inyectó: status bar típico ~24–28dp */
+            /* Fallback solo si el nativo aún no inyectó: status bar típico ~24–28dp.
+               Abajo, la barra de navegación de Android (botones o gesto) tapa los
+               botones del viaje si el inset llega en 0. 48px los deja siempre encima. */
             --safe-top: var(--native-safe-top, max(env(safe-area-inset-top, 0px), 28px));
-            --safe-bottom: var(--native-safe-bottom, max(env(safe-area-inset-bottom, 0px), 12px));
+            --safe-bottom: max(var(--native-safe-bottom, 0px), env(safe-area-inset-bottom, 0px), 48px);
         }
 
         body.capacitor-android #app-interface,
