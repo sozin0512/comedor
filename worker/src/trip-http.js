@@ -1,0 +1,115 @@
+import { canReadTrip } from './trip-logic.js';
+
+const RESERVED = new Set(['notify-new', 'notify-event']);
+
+export function matchTripRoute(path) {
+    const m = /^\/v1\/trips(?:\/([^/]+))?(?:\/(accept|cancel|status|ws))?$/.exec(String(path || ''));
+    if (!m) return null;
+    if (m[1] && RESERVED.has(m[1])) return null;
+    return { id: m[1] || '', action: m[2] || '' };
+}
+
+function bearer(request) {
+    const header = request.headers.get('authorization') || '';
+    const match = /^Bearer\s+(\S+)$/i.exec(header);
+    return match ? match[1] : '';
+}
+
+function json(cors, status, body) {
+    const headers = new Headers(cors);
+    headers.set('Content-Type', 'application/json; charset=utf-8');
+    headers.set('Cache-Control', 'no-store');
+    return new Response(JSON.stringify(body), { status, headers });
+}
+
+async function actorOf(request, verifyIdToken) {
+    const url = new URL(request.url);
+    const token = bearer(request) || url.searchParams.get('token') || '';
+    if (!token) {
+        const err = new Error('Inicia sesión.');
+        err.status = 401;
+        err.code = 'unauthenticated';
+        throw err;
+    }
+    try {
+        const decoded = await verifyIdToken(token);
+        if (!decoded?.uid) throw new Error('uid');
+        return { uid: decoded.uid };
+    } catch (err) {
+        if (err.status) throw err;
+        const wrapped = new Error('La sesión no es válida.');
+        wrapped.status = 401;
+        wrapped.code = 'unauthenticated';
+        throw wrapped;
+    }
+}
+
+export function createTripHttp({ store, verifyIdToken, room }) {
+    return async function tripRequest(request, cors, path) {
+        const route = matchTripRoute(path);
+        if (!route) return json(cors, 404, { error: 'not-found', message: 'No existe.' });
+        try {
+            const actor = await actorOf(request, verifyIdToken);
+            if (request.method === 'GET' && !route.id && !route.action) {
+                const bucket = new URL(request.url).searchParams.get('bucket') || '';
+                if (bucket !== 'pending') {
+                    return json(cors, 400, { error: 'bad-request', message: 'Falta bucket=pending.' });
+                }
+                const trips = await store.listPending();
+                return json(cors, 200, { ok: true, trips });
+            }
+            if (request.method === 'POST' && !route.id && !route.action) {
+                const input = await request.json().catch(() => ({}));
+                const trip = await store.create(input?.trip || input, actor);
+                return json(cors, 200, { ok: true, trip });
+            }
+            if (!route.id) return json(cors, 404, { error: 'not-found', message: 'No existe.' });
+            if (request.method === 'GET' && route.action === 'ws') {
+                const trip = await store.get(route.id);
+                if (!trip) return json(cors, 404, { error: 'not-found', message: 'El viaje no existe.' });
+                if (!canReadTrip(trip, actor.uid)) {
+                    return json(cors, 403, { error: 'permission-denied', message: 'No participas en este viaje.' });
+                }
+                const hub = room || null;
+                if (!hub || typeof hub.idFromName !== 'function') {
+                    return json(cors, 503, { error: 'unavailable', message: 'El tiempo real del viaje no está activo.' });
+                }
+                const headers = new Headers(request.headers);
+                headers.set('x-hr-uid', actor.uid);
+                const url = new URL(request.url);
+                url.searchParams.set('id', route.id);
+                url.searchParams.delete('token');
+                return hub.get(hub.idFromName(route.id)).fetch(new Request(url.toString(), { headers }));
+            }
+            if (request.method === 'GET' && !route.action) {
+                const trip = await store.get(route.id);
+                if (!trip) return json(cors, 404, { error: 'not-found', message: 'El viaje no existe.' });
+                if (!canReadTrip(trip, actor.uid)) {
+                    return json(cors, 403, { error: 'permission-denied', message: 'No participas en este viaje.' });
+                }
+                return json(cors, 200, { ok: true, trip });
+            }
+            if (request.method === 'POST' && route.action === 'accept') {
+                const body = await request.json().catch(() => ({}));
+                const trip = await store.accept(route.id, actor, body.fields || body);
+                return json(cors, 200, { ok: true, trip });
+            }
+            if (request.method === 'POST' && route.action === 'cancel') {
+                const trip = await store.cancel(route.id, actor);
+                return json(cors, 200, { ok: true, trip });
+            }
+            if (request.method === 'POST' && route.action === 'status') {
+                const body = await request.json().catch(() => ({}));
+                const trip = await store.patch(route.id, actor, body.patch || body);
+                return json(cors, 200, { ok: true, trip });
+            }
+            return json(cors, 405, { error: 'method', message: 'Método no permitido.' });
+        } catch (err) {
+            const status = err.status || 500;
+            return json(cors, status, {
+                error: err.code || 'internal',
+                message: err.message || 'No se pudo guardar el viaje.',
+            });
+        }
+    };
+}

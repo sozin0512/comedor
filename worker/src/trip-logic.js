@@ -1,0 +1,147 @@
+/** Reglas del viaje. Firestore no interviene. */
+
+const CLIENT_CANCEL = ['pending', 'scheduled', 'accepted', 'in_progress'];
+const DRIVER_CANCEL = ['accepted', 'in_progress', 'scheduled'];
+const OPEN = ['pending', 'scheduled'];
+const ACTIVE = ['pending', 'scheduled', 'accepted', 'in_progress'];
+
+const IMMUTABLE = new Set(['id', 'clientId', 'backend', 'createdAt']);
+
+export function newTripId() {
+    const bytes = crypto.getRandomValues(new Uint8Array(9));
+    let hex = '';
+    for (const b of bytes) hex += b.toString(16).padStart(2, '0');
+    return `t_${hex}`;
+}
+
+function stampValue(value, now) {
+    if (Array.isArray(value)) return value.map((item) => stampValue(item, now));
+    if (value && typeof value === 'object') {
+        if (value.$ts === 1 && Object.keys(value).length === 1) return now;
+        const out = {};
+        for (const [k, v] of Object.entries(value)) out[k] = stampValue(v, now);
+        return out;
+    }
+    return value;
+}
+
+export function fail(status, code, message) {
+    const err = new Error(message);
+    err.status = status;
+    err.code = code;
+    return err;
+}
+
+export function createTripRecord(input, actor, now, id) {
+    const src = input && typeof input === 'object' ? input : {};
+    const trip = stampValue(src, now);
+    trip.id = id;
+    trip.backend = 'd1';
+    trip.status = 'pending';
+    trip.clientId = actor.uid;
+    trip.driverId = null;
+    trip.driverFinishingOtherTrip = false;
+    trip.driverBusyOnTripId = null;
+    trip.createdAt = now;
+    trip.updatedAt = now;
+    if (!trip.origin && !trip.destination) {
+        throw fail(400, 'invalid-argument', 'Falta el origen o el destino.');
+    }
+    const size = JSON.stringify(trip).length;
+    if (size > 120_000) throw fail(413, 'payload-too-large', 'El viaje es demasiado grande.');
+    return trip;
+}
+
+export function acceptTrip(trip, actor, fields, otherActive, now) {
+    if (!trip) throw fail(404, 'not-found', 'El viaje no existe.');
+    if (actor.uid === trip.clientId) throw fail(403, 'permission-denied', 'No puedes tomar tu propio viaje.');
+    if (!OPEN.includes(trip.status) || (trip.driverId && trip.driverId !== actor.uid)) {
+        throw fail(409, 'failed-precondition', 'Otro conductor ya tomó este viaje.');
+    }
+    const patch = stampValue(fields || {}, now);
+    const next = { ...trip };
+    const allowed = [
+        'status', 'driverId', 'driverName', 'driverPhone', 'driverPhoto', 'driverVehicle',
+        'driverVehiclePhotos', 'driverVehicleType', 'serviceType', 'driverRating', 'pin',
+        'driverArrived', 'acceptedAt', 'offeredToDriverId', 'offeredToDriverName', 'offerSentAt',
+        'offerDistanceKm', 'candidateDriverIds', 'scheduledDriverReserved', 'scheduledReservedAt',
+        'price', 'priceNum',
+    ];
+    for (const key of allowed) {
+        if (Object.prototype.hasOwnProperty.call(patch, key)) next[key] = patch[key];
+    }
+    next.driverId = actor.uid;
+    next.status = patch.status === 'scheduled' ? 'scheduled' : 'accepted';
+    next.driverArrived = false;
+    next.acceptedAt = next.acceptedAt || now;
+    // El otro viaje puede seguir en Firestore durante el cambio. Si D1 no lo ve, vale lo que dice el conductor.
+    next.driverFinishingOtherTrip = !!otherActive || !!patch.driverFinishingOtherTrip;
+    next.driverBusyOnTripId = otherActive ? otherActive.id : (patch.driverBusyOnTripId || null);
+    next.updatedAt = now;
+    next.backend = 'd1';
+    return next;
+}
+
+export function cancelTrip(trip, actor, now) {
+    if (!trip) throw fail(404, 'not-found', 'El viaje no existe.');
+    const isClient = trip.clientId === actor.uid;
+    const isDriver = trip.driverId === actor.uid;
+    const allowed = isClient ? CLIENT_CANCEL : (isDriver ? DRIVER_CANCEL : []);
+    if (!allowed.includes(trip.status)) {
+        throw fail(403, 'permission-denied', 'Este viaje ya no se puede cancelar.');
+    }
+    return {
+        ...trip,
+        status: 'cancelled',
+        cancelledBy: actor.uid,
+        cancelledFromStatus: trip.status,
+        cancelledAt: now,
+        driverFinishingOtherTrip: false,
+        updatedAt: now,
+        backend: 'd1',
+    };
+}
+
+const DRIVER_STATUS = new Set(['accepted', 'in_progress', 'completed', 'cancelled', 'scheduled']);
+
+export function applyTripPatch(trip, actor, patch, now) {
+    if (!trip) throw fail(404, 'not-found', 'El viaje no existe.');
+    const isClient = trip.clientId === actor.uid;
+    const isDriver = !!trip.driverId && trip.driverId === actor.uid;
+    if (!isClient && !isDriver) throw fail(403, 'permission-denied', 'No participas en este viaje.');
+    const src = stampValue(patch || {}, now);
+    const next = { ...trip };
+    for (const [key, value] of Object.entries(src)) {
+        if (IMMUTABLE.has(key)) continue;
+        if (/^driverLive/.test(key)) continue;
+        next[key] = value;
+    }
+    if (src.status && src.status !== trip.status) {
+        if (src.status === 'cancelled') return cancelTrip(trip, actor, now);
+        if (!isDriver || !DRIVER_STATUS.has(src.status)) {
+            throw fail(403, 'permission-denied', 'No puedes cambiar el viaje a ese estado.');
+        }
+        if (src.status === 'in_progress' && !['accepted', 'scheduled', 'in_progress'].includes(trip.status)) {
+            throw fail(409, 'failed-precondition', 'El viaje no está listo para iniciar.');
+        }
+        if (src.status === 'completed' && !['accepted', 'in_progress', 'scheduled'].includes(trip.status)) {
+            throw fail(409, 'failed-precondition', 'El viaje no se puede terminar desde aquí.');
+        }
+        next.status = src.status;
+    } else if (!ACTIVE.includes(trip.status) && !isDriver) {
+        throw fail(409, 'failed-precondition', 'Este viaje ya terminó.');
+    }
+    if (src.driverId && src.driverId !== trip.driverId && src.driverId !== actor.uid) {
+        throw fail(403, 'permission-denied', 'No puedes reasignar el conductor.');
+    }
+    next.driverId = next.driverId || null;
+    next.updatedAt = now;
+    next.backend = 'd1';
+    return next;
+}
+
+export function canReadTrip(trip, uid) {
+    if (!trip || !uid) return false;
+    if (trip.clientId === uid || trip.driverId === uid) return true;
+    return OPEN.includes(trip.status) && !trip.driverId;
+}

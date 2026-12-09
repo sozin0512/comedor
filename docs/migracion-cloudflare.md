@@ -41,6 +41,14 @@ Qué toca: los listeners de `appSettings`, zonas, tiendas y el roster. No el via
 
 Riesgo: un cambio del admin tarda hasta el próximo refresco. Para tarifas y zonas eso se puede aceptar si el refresco es de unos minutos en la noche, y al guardar el admin escribe también al Worker.
 
+## Fase 3a. El viaje en curso, primer corte
+
+Ya está escrito, sin desplegar. La fuente del viaje nuevo es D1, en la misma base `honduraite-push` (`2fa633b4-2698-4d5e-926b-ce134d853b37`): no hace falta otra base y no se corre la migración hasta que Josué lo apruebe (`worker/schema/002_trips.sql`).
+
+El tiempo real es un Durable Object por viaje con WebSocket que hiberna. Un cambio de estado es un mensaje; el rato en silencio no cuenta contra el plan gratis. Si el socket no abre (Safari en segundo plano), el pasajero o el conductor pregunta ese viaje cada 8 segundos. El tablero de ofertas no usa un socket por conductor: pregunta la lista cada 12 segundos y solo con la pantalla visible. El GPS sigue fuera de este canal. Un punto cada pocos segundos se comería las 100.000 peticiones diarias del plan gratis; eso es la fase 4, un objeto por ciudad.
+
+`APP_CONFIG.tripBackend` vale `auto`: el viaje nuevo se crea en D1 y, si el Worker todavía no tiene la ruta, se usa Firestore. `cloudflare` apaga el respaldo. `firestore` deja todo como hoy. Firebase Auth no cambia: el Worker solo verifica el ID token.
+
 ## Fase 3. El viaje en curso
 
 Un Durable Object por viaje guarda el estado que hoy es el documento `trips`: pedido, oferta, aceptación, llegada, chat corto, precio. El cliente escribe y escucha por el Worker (WebSocket o peticiones cortas). El Object es la fuente mientras el viaje está vivo.

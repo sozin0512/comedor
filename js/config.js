@@ -4,7 +4,7 @@
  */
 export const APP_CONFIG = {
     /** Sube este número cada vez que publicas cambios (y el mismo valor en version.json). */
-    appVersion: '2026.10.26.151',
+    appVersion: '2026.10.26.152',
     /** Push nativo Android (auto: google-services.json + paquete APK) */
     androidFcmEnabled: true,
     firebase: {
@@ -28,6 +28,13 @@ export const APP_CONFIG = {
     storageProvider: 'r2',
     /** Worker de URLs firmadas. Sin barra final. */
     storageServiceUrl: 'https://honduraite-storage.honduraite.workers.dev',
+    /**
+     * Dónde vive el viaje en curso.
+     * 'auto': se crea en D1; si el Worker no responde, sigue Firestore.
+     * 'cloudflare': solo D1. 'firestore': solo Firestore.
+     * Encender 'cloudflare' después de desplegar el Worker y aplicar 002_trips.sql.
+     */
+    tripBackend: 'auto',
     /** Base pública de logos y productos (bucket honduraite-public), sin barra final. */
     r2PublicUrl: 'https://pub-30e1c6e2fd8545b79eab841f0a255ff1.r2.dev',
     googleMaps: {
