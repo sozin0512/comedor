@@ -2455,12 +2455,15 @@ window.recoverGoogleMapAfterResume = function recoverGoogleMapAfterResume(reason
                     || document.body.classList.contains('is-navigating'));
             if (!driverTrip && !document.body.classList.contains('is-navigating')) {
                 if (document.body.classList.contains('passenger-track-mode')) {
+                    const hold = window.__hrPassengerCameraHoldMs || 25000;
                     window.passengerTrackFollow = false;
-                    window.setMapFabVisible?.('fab-center', false);
+                    window._passengerCamHoldUntil = Date.now() + hold;
+                    window.setMapFabVisible?.('fab-center', true);
                     clearTimeout(window._hrAutoRecenterTimer);
                     window._hrAutoRecenterTimer = setTimeout(() => {
                         window.passengerTrackFollow = true;
-                    }, 5000);
+                        window._passengerCamHoldUntil = 0;
+                    }, hold);
                 }
                 return;
             }
@@ -9534,6 +9537,7 @@ window.recoverGoogleMapAfterResume = function recoverGoogleMapAfterResume(reason
                 window.passengerTrackVehicleType
             );
             window.autoCenter = true;
+            window._passengerCamFitted = null;
             window.hideCenterMapFab?.();
             window.bindNavHudTopPanel?.();
             window.syncNavigationMapFabs?.();
@@ -9577,8 +9581,74 @@ window.recoverGoogleMapAfterResume = function recoverGoogleMapAfterResume(reason
             }
         };
 
+        window.fitPassengerRouteCamera = (driverPos, { force = false } = {}) => {
+            if (!window.gMap || !driverPos) return;
+            const now = Date.now();
+            const holdUntil = Number(window._passengerCamHoldUntil) || 0;
+            const id = window._passengerTrackDriverId;
+            const shown = window._hrAssignedMarkerSmooth?.[id]?.shown;
+            const car = (shown?.lat != null && Number.isFinite(Number(shown.lat)))
+                ? { lat: Number(shown.lat), lng: Number(shown.lng) }
+                : driverPos;
+            const phase = window.passengerTrackPhase || 'pickup';
+            const trip = window.currentActiveTripData || window.activeTrip || null;
+            const pickup = trip?.originLat != null
+                ? { lat: Number(trip.originLat), lng: Number(trip.originLng) }
+                : null;
+            const destination = trip?.destinationLat != null
+                ? { lat: Number(trip.destinationLat), lng: Number(trip.destinationLng) }
+                : (window.currentPassengerTrackDest || null);
+            const fitFn = window.__hrPassengerFitPoints;
+            const points = typeof fitFn === 'function'
+                ? fitFn(phase, car, pickup, destination)
+                : [car, phase === 'destination' ? destination : pickup].filter((p) => p?.lat != null);
+            if (!points.length) return;
+            let driverOutside = true;
+            try {
+                const b = window.gMap.getBounds?.();
+                if (b && !b.isEmpty?.()) {
+                    const ne = b.getNorthEast();
+                    const sw = b.getSouthWest();
+                    const lat = typeof ne.lat === 'function' ? ne.lat() : ne.lat;
+                    const lng = typeof ne.lng === 'function' ? ne.lng() : ne.lng;
+                    const slat = typeof sw.lat === 'function' ? sw.lat() : sw.lat;
+                    const slng = typeof sw.lng === 'function' ? sw.lng() : sw.lng;
+                    const padLat = Math.abs(lat - slat) * 0.12;
+                    const padLng = Math.abs(lng - slng) * 0.12;
+                    driverOutside = car.lat < slat + padLat || car.lat > lat - padLat
+                        || car.lng < Math.min(slng, lng) + padLng || car.lng > Math.max(slng, lng) - padLng;
+                }
+            } catch (_) {}
+            const decide = window.__hrShouldRefitPassengerCamera;
+            const refit = typeof decide === 'function'
+                ? decide({
+                    holdUntil, now, fitted: !!window._passengerCamFitted,
+                    driverOutside, force,
+                })
+                : (force || !window._passengerCamFitted || driverOutside);
+            if (!refit) return;
+            const bounds = new google.maps.LatLngBounds();
+            points.forEach((p) => bounds.extend(p));
+            const pad = window.__hrPassengerMapPadding?.() || { top: 156, right: 40, bottom: 210, left: 40 };
+            window._mapCameraProgrammatic = true;
+            try {
+                window.gMap.fitBounds(bounds, pad);
+            } catch (_) {
+                try { window.gMap.panTo(car); } catch (__) {}
+            }
+            window._passengerCamFitted = { phase, at: now };
+            clearTimeout(window._mapCameraProgrammaticTimer);
+            window._mapCameraProgrammaticTimer = setTimeout(() => {
+                window._mapCameraProgrammatic = false;
+            }, 500);
+        };
+
         window.applyPassengerNavCamera = (driverPos, heading, force = false) => {
             if (!window.gMap || !driverPos || window.passengerTrackFollow === false) return;
+            if (document.body.classList.contains('passenger-track-mode')) {
+                window.fitPassengerRouteCamera?.(driverPos, { force });
+                return;
+            }
             if (!window.isPassengerTracking?.()) {
                 window.applyPassengerTrackCamera?.(driverPos, window.currentPassengerTrackDest, window.currentPassengerTrackRoute?.path, force);
                 return;
@@ -10153,6 +10223,11 @@ window.recoverGoogleMapAfterResume = function recoverGoogleMapAfterResume(reason
             return wrap;
         };
 
+        window.getDestinationFlagIconUrl = () => {
+            const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="36" height="48" viewBox="0 0 36 48" class="hr-dest-flag"><path d="M8 46 V6" stroke="#0f172a" stroke-width="3" stroke-linecap="round"/><path d="M8 8 L30 15 L8 22 Z" fill="#2563eb" stroke="#ffffff" stroke-width="1.4"/></svg>`;
+            return 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(svg);
+        };
+
         window.getClientPickupMarkerIconUrl = () => {
             const svg = window.getHondurasClientPinSvg({ width: 52, height: 64 });
             return 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(svg);
@@ -10188,6 +10263,7 @@ window.recoverGoogleMapAfterResume = function recoverGoogleMapAfterResume(reason
                 // Evitar destruir/recrear el pin en cada refresh (el avatar del pasajero «saltaba»):
                 // clave = posición (~1 m) + estilo EFECTIVO; el título solo se actualiza en sitio.
                 const posKey = `${Number(pos.lat).toFixed(5)},${Number(pos.lng).toFixed(5)}|${useClientEmoji ? 'client' : 'A'}`;
+                window._originMarkerPos = { lat: Number(pos.lat), lng: Number(pos.lng) };
                 if (window.originMarker && window._originMarkerKey === posKey) {
                     try { if (title && window.originMarker.title !== title) window.originMarker.title = title; } catch (_) {}
                     return;
@@ -10329,8 +10405,21 @@ window.recoverGoogleMapAfterResume = function recoverGoogleMapAfterResume(reason
                     : latLng;
 
                 // Evitar parpadeo: no recrear si es el mismo punto
-                const posKey = `${Number(pos.lat).toFixed(5)},${Number(pos.lng).toFixed(5)}|${title || ''}`;
+                const posKey = `${Number(pos.lat).toFixed(5)},${Number(pos.lng).toFixed(5)}|flag`;
                 if (window.targetMarker && window._targetMarkerKey === posKey) {
+                    return;
+                }
+                const nearPickup = window.originMarker && window._originMarkerPos
+                    && Math.hypot(pos.lat - window._originMarkerPos.lat, pos.lng - window._originMarkerPos.lng) * 111000 < 25;
+                if (nearPickup) {
+                    if (window.targetMarker) {
+                        try {
+                            if (window.targetMarker.map !== undefined) window.targetMarker.map = null;
+                            else window.targetMarker.setMap?.(null);
+                        } catch (_) {}
+                        window.targetMarker = null;
+                        window._targetMarkerKey = null;
+                    }
                     return;
                 }
                 window._targetMarkerKey = posKey;
@@ -10341,31 +10430,35 @@ window.recoverGoogleMapAfterResume = function recoverGoogleMapAfterResume(reason
                     window.targetMarker = null;
                 }
 
+                const flagUrl = window.getDestinationFlagIconUrl?.();
+                const flag = document.createElement('img');
+                flag.src = flagUrl || '';
+                flag.alt = '';
+                flag.className = 'hr-dest-flag';
+                flag.style.width = '36px';
+                flag.style.height = '48px';
+                flag.style.pointerEvents = 'none';
                 const hasAdvanced = window.canUseAdvancedMapMarkers?.() ?? false;
                 if (hasAdvanced) {
-                    const pin = new google.maps.marker.PinElement({
-                        background: '#dc2626',
-                        borderColor: '#ffffff',
-                        glyphColor: '#ffffff',
-                        glyphText: 'B',
-                        scale: 1.15
-                    });
                     window.targetMarker = new google.maps.marker.AdvancedMarkerElement({
                         position: pos,
                         map: window.gMap,
-                        content: pin,
-                        title: title
+                        content: flag,
+                        title: title || 'Destino'
                     });
                 } else {
-                    // Fall back to classic Marker (will show deprecation, but avoids "no valid map ID" for Advanced)
                     window.targetMarker = new google.maps.Marker({
                         position: pos,
                         map: window.gMap,
-                        title: title,
-                        label: { text: 'B', color: '#ffffff', fontWeight: 'bold', fontSize: '14px' },
-                        icon: { path: google.maps.SymbolPath.CIRCLE, scale: 10, fillColor: '#dc2626', fillOpacity: 1, strokeColor: '#ffffff', strokeWeight: 3 }
+                        title: title || 'Destino',
+                        icon: {
+                            url: flagUrl,
+                            scaledSize: new google.maps.Size(36, 48),
+                            anchor: new google.maps.Point(6, 46)
+                        }
                     });
                 }
+                if (window.targetMarker) window.targetMarker._hrPinKind = 'flag';
             } catch (e) {
                 console.warn('Error placing destination marker (usando fallback):', e);
                 try {
