@@ -275,11 +275,27 @@ class OsmMap {
         if (o.center) this.setCenter(o.center);
         if (o.zoom != null) this.setZoom(o.zoom);
     }
+    getBounds() {
+        const b = this._ml.getBounds();
+        const sw = b.getSouthWest();
+        const ne = b.getNorthEast();
+        return new LatLngBounds(new LatLng(sw.lat, sw.lng), new LatLng(ne.lat, ne.lng));
+    }
     fitBounds(b, pad) {
         if (!b || b.isEmpty?.()) return;
         const sw = b.getSouthWest();
         const ne = b.getNorthEast();
-        this._ml.fitBounds([[sw.lng(), sw.lat()], [ne.lng(), ne.lat()]], { padding: pad?.padding || 48, duration: 0 });
+        let padding = 48;
+        if (typeof pad === 'number') padding = pad;
+        else if (pad && (pad.top != null || pad.bottom != null || pad.left != null || pad.right != null)) {
+            padding = {
+                top: Number(pad.top) || 0,
+                bottom: Number(pad.bottom) || 0,
+                left: Number(pad.left) || 0,
+                right: Number(pad.right) || 0,
+            };
+        }
+        this._ml.fitBounds([[sw.lng(), sw.lat()], [ne.lng(), ne.lat()]], { padding, duration: 0 });
     }
     addListener(name, fn) { return listen(this, name, fn); }
     setTilt() {}
