@@ -4005,10 +4005,33 @@ window.recoverGoogleMapAfterResume = function recoverGoogleMapAfterResume(reason
     return 2 * R * Math.asin(Math.min(1, Math.sqrt(x)));
   };
   const angDiff = (a, b) => { const d = ((b - a) % 360 + 540) % 360 - 180; return d; };
+  function markerMotion(prev, next) {
+    const fn = window.__hrDecideMarkerMotion;
+    if (typeof fn === 'function') return fn(prev, next);
+    const lat = Number(next?.lat);
+    const lng = Number(next?.lng);
+    const at = Number(next?.at) || 0;
+    if (!prev || prev.lat == null) {
+      return { accept: true, reason: 'first', lat, lng, heading: Number(next?.heading) || 0, at, rawLat: lat, rawLng: lng };
+    }
+    if (at && prev.at && at + 200 < prev.at) {
+      return { accept: false, reason: 'stale', lat: prev.lat, lng: prev.lng, heading: prev.heading, at: prev.at, rawLat: prev.rawLat, rawLng: prev.rawLng };
+    }
+    const anchor = prev.rawLat != null ? { lat: prev.rawLat, lng: prev.rawLng } : prev;
+    if (selfDistM(anchor, { lat, lng }) < 8) {
+      return { accept: false, reason: 'still', lat: prev.lat, lng: prev.lng, heading: prev.heading, at: Math.max(prev.at || 0, at), rawLat: prev.rawLat, rawLng: prev.rawLng };
+    }
+    return { accept: true, reason: 'move', lat, lng, heading: Number(next?.heading) || prev.heading || 0, at: at || Date.now(), rawLat: lat, rawLng: lng };
+  }
   window._hrSelfMarkerSmooth = SELF_SMOOTH;
   window.smoothSelfDriverMarker = (driverId, lat, lng, options, raw) => {
     let target = { lat: Number(lat), lng: Number(lng) };
     if (!Number.isFinite(target.lat) || !Number.isFinite(target.lng)) return;
+    const selfMotion = markerMotion(SELF_SMOOTH.motion, {
+      lat: target.lat, lng: target.lng, heading: options.heading, at: Number(options.updatedAt) || Date.now(), speed: options.speed,
+    });
+    SELF_SMOOTH.motion = selfMotion.accept ? selfMotion : { ...(SELF_SMOOTH.motion || selfMotion), at: selfMotion.at };
+    if (!selfMotion.accept) return;
     // Pegar a la línea verde si está a ≤25 m (evita que se vaya a calles paralelas).
     // Todas las fuentes (GPS crudo, refresh de ruta) pasan por aquí → misma posición.
     try {
@@ -4041,13 +4064,7 @@ window.recoverGoogleMapAfterResume = function recoverGoogleMapAfterResume(reason
       if (Math.abs(dH) > maxStep) heading = (SELF_SMOOTH.heading + Math.sign(dH) * maxStep + 360) % 360;
     }
     // Jitter: casi quieto o fix impreciso con movimiento pequeño → no mover
-    if (from && (dist < 4 || (Number.isFinite(acc) && acc > 50 && dist < acc * 0.6))) {
-      if (SELF_SMOOTH.heading == null || Math.abs(angDiff(SELF_SMOOTH.heading, heading)) > 3) {
-        SELF_SMOOTH.heading = heading;
-        raw(driverId, from.lat, from.lng, true, { ...options, heading, forceReposition: false });
-      }
-      return;
-    }
+    if (from && (dist < 8 || (Number.isFinite(acc) && acc > 50 && dist < acc * 0.6))) return;
     SELF_SMOOTH.heading = heading;
     SELF_SMOOTH.target = target;
     SELF_SMOOTH.targetAt = now;
@@ -4096,7 +4113,12 @@ window.recoverGoogleMapAfterResume = function recoverGoogleMapAfterResume(reason
   window.smoothAssignedDriverMarker = (driverId, lat, lng, options, raw) => {
     let target = { lat: Number(lat), lng: Number(lng) };
     if (!Number.isFinite(target.lat) || !Number.isFinite(target.lng)) return;
-    const st = ASSIGNED_SMOOTH[driverId] || (ASSIGNED_SMOOTH[driverId] = { anim: null, shown: null, heading: null, lastAt: 0 });
+    const st = ASSIGNED_SMOOTH[driverId] || (ASSIGNED_SMOOTH[driverId] = { anim: null, shown: null, heading: null, lastAt: 0, motion: null });
+    const assignedMotion = markerMotion(st.motion, {
+      lat: target.lat, lng: target.lng, heading: options.heading, at: Number(options.updatedAt) || 0, speed: options.speed,
+    });
+    st.motion = assignedMotion.accept ? assignedMotion : { ...(st.motion || assignedMotion), at: assignedMotion.at };
+    if (!assignedMotion.accept) return;
     // Si el marcador fue quitado del mapa, empezar de cero
     if (!window.driverMarkers?.[driverId]) {
       if (st.anim) cancelAnimationFrame(st.anim);
@@ -4135,14 +4157,8 @@ window.recoverGoogleMapAfterResume = function recoverGoogleMapAfterResume(reason
         if (Math.abs(dH) > maxStep) heading = (st.heading + Math.sign(dH) * maxStep + 360) % 360;
       }
     }
-    // Jitter (<4 m): no mover, solo actualizar rumbo si cambió
-    if (from && dist < 4) {
-      if (st.heading == null || Math.abs(angDiff(st.heading, heading)) > 3) {
-        st.heading = heading;
-        raw(driverId, from.lat, from.lng, false, { ...options, heading, forceReposition: false });
-      }
-      return;
-    }
+    // Quieto: no mover, no girar y no rehacer el ícono (el anillo rosa no se reinicia).
+    if (from && dist < 8) return;
     st.heading = heading;
     if (st.anim) cancelAnimationFrame(st.anim);
     st.anim = null;
@@ -7454,16 +7470,18 @@ window.recoverGoogleMapAfterResume = function recoverGoogleMapAfterResume(reason
             }
             const isPassenger = options.passengerTrack ?? window.isPassengerTracking?.();
             // Umbral bajo: ~2 m en conductor para ir consumiendo la ruta al moverse
-            const moveThreshold = isPassenger ? 0.000012 : (isDriver ? 0.000012 : 0.00008);
+            // ~8 m. Menos que eso, parado, no se come la línea ni se mueve el inicio.
+            const moveThreshold = isPassenger || isDriver ? 0.000072 : 0.00008;
             const moved = !last
                 || Math.hypot(driverPos.lat - last.lat, driverPos.lng - last.lng) > moveThreshold;
+            if (!moved) return;
             const lowPower = typeof window.shouldUseLowPowerMode === 'function' && window.shouldUseLowPowerMode();
             // Conductor: actualizar más seguido (como Google Maps)
             const minMs = isPassenger
                 ? (lowPower ? 280 : 160)
                 : (isDriver ? (lowPower ? 1000 : 400) : (lowPower ? 1400 : 800));
             const timeOk = !window._lastRouteProgressUpdate || now - window._lastRouteProgressUpdate > minMs;
-            if (!options.force && !moved && !timeOk) return;
+            if (!options.force && !timeOk) return;
 
             window._lastRouteProgressUpdate = now;
             window._lastRouteProgressPos = driverPos;
