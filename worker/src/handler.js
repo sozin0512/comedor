@@ -1,6 +1,7 @@
 import { authorize, storedValue, publicObjectUrl } from './permissions.js';
 import { resolveAccess, actorFrom } from './staff.js';
 import { matchTripRoute } from './trip-http.js';
+import { matchVerificationRoute } from './verification-http.js';
 
 const MAX_BODY = 32 * 1024;
 
@@ -124,6 +125,9 @@ export function createHandler(deps) {
         // Viaje en D1. notify-new y notify-event siguen abajo (no coinciden con esta ruta).
         if (deps.tripRequest && matchTripRoute(path)) {
             return deps.tripRequest(request, cors, path);
+        }
+        if (deps.verificationRequest && matchVerificationRoute(path)) {
+            return deps.verificationRequest(request, cors, path);
         }
         if (request.method !== 'POST') return json(cors, 404, { error: 'not-found', message: 'No existe.' });
 

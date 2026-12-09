@@ -15,6 +15,8 @@ import { createPushAlerts } from './push-alerts.js';
 import { createTripStore } from './trip-store.js';
 import { createTripHttp } from './trip-http.js';
 import { TripRoom } from './trip-room.js';
+import { createVerificationStore } from './verification-store.js';
+import { createVerificationHttp } from './verification-http.js';
 
 export { TripRoom };
 
@@ -171,6 +173,11 @@ export function createRuntime(env) {
         tripRequest: env.PUSH_DB ? createTripHttp({
             store: createTripStore(env.PUSH_DB, { room: env.TRIP_ROOM }),
             room: env.TRIP_ROOM,
+            verifyIdToken: (token) => verifyFirebaseIdToken(token, { projectId: config.projectId }),
+        }) : null,
+        verificationRequest: env.PUSH_DB ? createVerificationHttp({
+            db: env.PUSH_DB,
+            store: createVerificationStore(env.PUSH_DB),
             verifyIdToken: (token) => verifyFirebaseIdToken(token, { projectId: config.projectId }),
         }) : null,
         processTripEvent: async (tripId, caller) => {
