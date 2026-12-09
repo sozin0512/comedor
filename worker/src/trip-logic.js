@@ -32,9 +32,22 @@ export function fail(status, code, message) {
     return err;
 }
 
+function stripHeavy(value) {
+    if (Array.isArray(value)) return value.map(stripHeavy);
+    if (value && typeof value === 'object') {
+        const out = {};
+        for (const [k, v] of Object.entries(value)) {
+            if (typeof v === 'string' && v.startsWith('data:')) continue;
+            out[k] = stripHeavy(v);
+        }
+        return out;
+    }
+    return value;
+}
+
 export function createTripRecord(input, actor, now, id) {
     const src = input && typeof input === 'object' ? input : {};
-    const trip = stampValue(src, now);
+    let trip = stripHeavy(stampValue(src, now));
     trip.id = id;
     trip.backend = 'd1';
     trip.status = 'pending';
@@ -47,8 +60,12 @@ export function createTripRecord(input, actor, now, id) {
     if (!trip.origin && !trip.destination) {
         throw fail(400, 'invalid-argument', 'Falta el origen o el destino.');
     }
-    const size = JSON.stringify(trip).length;
-    if (size > 120_000) throw fail(413, 'payload-too-large', 'El viaje es demasiado grande.');
+    if (JSON.stringify(trip).length > 100_000) {
+        for (const key of ['clientPhoto', 'vehiclePhotos', 'documentsPhotos', 'cascoPhotos', 'chat', 'routePoints', 'polyline']) {
+            delete trip[key];
+        }
+    }
+    if (JSON.stringify(trip).length > 120_000) throw fail(413, 'payload-too-large', 'El viaje es demasiado grande.');
     return trip;
 }
 

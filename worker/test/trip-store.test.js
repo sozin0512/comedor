@@ -123,6 +123,20 @@ test('el segundo viaje del conductor queda marcado en otro viaje', async () => {
     assert.equal(queued.driverBusyOnTripId, 't_1');
 });
 
+test('cancelar un viaje que solo estaba en Firestore deja la fila cancelada', async () => {
+    const store = createTripStore(memoryD1(), { now: () => 80 });
+    const cancelled = await store.cancel('fsTrip1', { uid: 'pax' }, {
+        clientId: 'pax', driverId: 'drv', status: 'accepted', origin: 'Centro', destination: 'Mercado',
+    });
+    assert.equal(cancelled.status, 'cancelled');
+    assert.equal(cancelled.cancelledBy, 'pax');
+    assert.equal((await store.get('fsTrip1')).status, 'cancelled');
+    await assert.rejects(
+        () => store.cancel('otro', { uid: 'ajeno' }, { clientId: 'pax', driverId: 'drv' }),
+        (err) => err.status === 404
+    );
+});
+
 test('HTTP: sin sesión no crea, y el pasajero lee el suyo', async () => {
     const store = createTripStore(memoryD1(), { now: () => 50, newId: () => 't_http' });
     const http = createTripHttp({
