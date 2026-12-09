@@ -117,6 +117,12 @@ class MarkerBase {
     set position(p) { this.setPosition(p); }
     get position() { return this._pos; }
     getPosition() { return this._pos; }
+    setTitle(title) {
+        this._title = String(title || '');
+        if (this._el) this._el.title = this._title;
+    }
+    set title(value) { this.setTitle(value); }
+    get title() { return this._title || ''; }
     setIcon(icon) { this.setMap(this._map); this._el = this._build({ icon, title: this._title }); if (this._map) this.setMap(this._map); }
     setVisible(on) { if (this._el) this._el.style.display = on ? '' : 'none'; }
     addListener(name, fn) { return listen(this, name, fn); }
