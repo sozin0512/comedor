@@ -4040,11 +4040,11 @@ window.recoverGoogleMapAfterResume = function recoverGoogleMapAfterResume(reason
         const t = window.currentActiveTripData || window.activeTrip;
         const pk = t?.status === 'accepted' ? window.getTripPickupCoords?.(t) : null;
         const nearPickup = pk && Number.isFinite(Number(pk.lat)) ? selfDistM(target, { lat: Number(pk.lat), lng: Number(pk.lng) }) < 60 : false;
-        const d = window.getDistanceToRouteMeters?.(path, target);
-        if (!nearPickup && Number.isFinite(d) && d <= 25) {
-          const sp = window.snapPositionToRoute?.(path, target);
-          if (sp?.lat != null && sp?.lng != null) target = { lat: Number(sp.lat), lng: Number(sp.lng) };
-        }
+        const project = window.__hrProjectOntoRoute;
+        const sp = !nearPickup && typeof project === 'function'
+          ? project(path, target, { maxMeters: 40 })
+          : null;
+        if (sp?.lat != null && sp?.lng != null) target = { lat: Number(sp.lat), lng: Number(sp.lng) };
       }
     } catch (_) {}
     const acc = Number(window.currentDriverPos?.accuracy ?? window._driverLiveAccuracy);
@@ -4132,13 +4132,13 @@ window.recoverGoogleMapAfterResume = function recoverGoogleMapAfterResume(reason
       const arrived = !!t?.driverArrived && t?.status === 'accepted';
       const path = window.currentRouteFullPath || window.currentPassengerTrackRoute?.path || [];
       if (!arrived && path.length >= 2) {
-        const d = window.getDistanceToRouteMeters?.(path, target);
-        if (Number.isFinite(d) && d <= 25) {
-          const sp = window.snapPositionToRoute?.(path, target);
-          if (sp?.lat != null && sp?.lng != null) {
-            target = { lat: Number(sp.lat), lng: Number(sp.lng) };
-            if (Number.isFinite(sp.heading)) routeHeading = ((sp.heading % 360) + 360) % 360;
-          }
+        const project = window.__hrProjectOntoRoute;
+        const sp = typeof project === 'function'
+          ? project(path, target, { maxMeters: 40 })
+          : null;
+        if (sp?.lat != null && sp?.lng != null) {
+          target = { lat: Number(sp.lat), lng: Number(sp.lng) };
+          if (Number.isFinite(sp.heading)) routeHeading = ((sp.heading % 360) + 360) % 360;
         }
       }
     } catch (_) {}
@@ -7458,14 +7458,10 @@ window.recoverGoogleMapAfterResume = function recoverGoogleMapAfterResume(reason
             const last = window._lastRouteProgressPos;
             const isDriver = options.driverNav ?? window.isDriverNavigating?.();
             // Snap a la ruta para “comer” el trazo como Google (solo nav)
-            if (isDriver && path.length >= 2) {
-                const dist = window.getDistanceToRouteMeters?.(path, driverPos);
-                // Snap más agresivo (antes 140 m) para que la línea avance con el carrito
-                if (Number.isFinite(dist) && dist < 200) {
-                    const snapped = window.snapPositionToRoute?.(path, driverPos);
-                    if (snapped?.lat != null && snapped?.lng != null) {
-                        driverPos = { lat: snapped.lat, lng: snapped.lng };
-                    }
+            if (isDriver && path.length >= 2 && typeof window.__hrProjectOntoRoute === 'function') {
+                const snapped = window.__hrProjectOntoRoute(path, driverPos, { maxMeters: 80 });
+                if (snapped?.lat != null && snapped?.lng != null) {
+                    driverPos = { lat: snapped.lat, lng: snapped.lng };
                 }
             }
             const isPassenger = options.passengerTrack ?? window.isPassengerTracking?.();
