@@ -7156,6 +7156,12 @@ window.recoverGoogleMapAfterResume = function recoverGoogleMapAfterResume(reason
 
         window._clearRoutePolylinesCore = (options = {}) => {
             const force = options?.force === true;
+            if (force && window._progressRoutePolylines) {
+                Object.values(window._progressRoutePolylines).forEach((p) => {
+                    try { p?.setMap?.(null); } catch (_) {}
+                });
+                window._progressRoutePolylines = null;
+            }
             if (!force && window.shouldPreserveDriverOfferPreview?.()) return false;
             if (!force && window.shouldPreserveDriverNavRoute?.()) return false;
             window.stopRouteProgressAnimation?.();
@@ -8013,11 +8019,16 @@ window.recoverGoogleMapAfterResume = function recoverGoogleMapAfterResume(reason
             const key = `${trip.id || ''}:${o.lat}:${d.lat}:${(trip.additionalStops || []).length}`;
             if (window._tripRoadRouteKey === key && window._tripRoadRouteOk) return window._tripRoadRouteOk;
             window._tripRoadRouteKey = key;
+            const paintBoot = window._inProgressNavBootKey;
             try {
                 const route = await window.computeDrivingRoute(o, d, { mode: 'once' });
                 if (route?.path?.length >= 2) {
                     window._tripRoadRouteOk = route;
-                    window.drawRouteOnMap(route, { fitRoute: options.fitRoute === true });
+                    window.drawRouteOnMap(route, {
+                        fitRoute: options.fitRoute === true,
+                        tripId: trip.id,
+                        bootKey: paintBoot,
+                    });
                     return route;
                 }
             } catch (e) {
@@ -9924,6 +9935,19 @@ window.recoverGoogleMapAfterResume = function recoverGoogleMapAfterResume(reason
 
         window.drawRouteOnMap = (route, options = {}) => {
             if (!route || !window.gMap) return;
+            if (typeof window.shouldPaintDriverTripRoute === 'function') {
+                const live = window.activeTrip || window.currentActiveTripData;
+                const allowed = window.shouldPaintDriverTripRoute({
+                    role: window.userProfile?.role,
+                    tripStatus: live?.status,
+                    tripId: options.tripId || live?.id,
+                    activeTripId: live?.id,
+                    bootKey: options.bootKey,
+                    currentBootKey: window._inProgressNavBootKey,
+                    offerPreview: !!(options.driverOfferPreview || options.staffPreview),
+                });
+                if (!allowed) return;
+            }
 
             const driverNav = options.driverNav || window.isDriverNavigating?.();
             const passengerTrack = options.passengerTrack || window.isPassengerTracking?.();
@@ -10240,6 +10264,17 @@ window.recoverGoogleMapAfterResume = function recoverGoogleMapAfterResume(reason
          */
         window.placePickupMarker = (latLng, title = 'Origen (Punto de encuentro)', options = {}) => {
             if (!window.mapLoaded || !latLng || !window.gMap) return;
+            if (!options.allowWhenIdle && typeof window.shouldPaintDriverTripRoute === 'function') {
+                const live = window.activeTrip || window.currentActiveTripData;
+                const offer = document.body.classList.contains('driver-offer-preview-active');
+                if (!window.shouldPaintDriverTripRoute({
+                    role: window.userProfile?.role,
+                    tripStatus: live?.status,
+                    tripId: live?.id,
+                    activeTripId: live?.id,
+                    offerPreview: offer,
+                })) return;
+            }
 
             try {
                 // Normalizar coordenadas
@@ -10397,6 +10432,17 @@ window.recoverGoogleMapAfterResume = function recoverGoogleMapAfterResume(reason
 
         window.placeDestinationMarker = (latLng, title = 'Destino') => {
             if (!window.mapLoaded || !latLng || !window.gMap) return;
+            if (typeof window.shouldPaintDriverTripRoute === 'function') {
+                const live = window.activeTrip || window.currentActiveTripData;
+                const offer = document.body.classList.contains('driver-offer-preview-active');
+                if (!window.shouldPaintDriverTripRoute({
+                    role: window.userProfile?.role,
+                    tripStatus: live?.status,
+                    tripId: live?.id,
+                    activeTripId: live?.id,
+                    offerPreview: offer,
+                })) return;
+            }
 
             try {
                 const pos = (latLng.lat != null && latLng.lng != null)
