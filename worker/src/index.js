@@ -175,6 +175,9 @@ export function createRuntime(env) {
             room: env.TRIP_ROOM,
             verifyIdToken: (token) => verifyFirebaseIdToken(token, { projectId: config.projectId }),
         }) : null,
+        listOnlineDrivers: env.PUSH_DB
+            ? () => createD1PushDb(env.PUSH_DB).listOnlineDrivers(Date.now())
+            : null,
         verificationRequest: env.PUSH_DB ? createVerificationHttp({
             db: env.PUSH_DB,
             store: createVerificationStore(env.PUSH_DB),

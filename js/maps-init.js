@@ -3630,7 +3630,14 @@ window.recoverGoogleMapAfterResume = function recoverGoogleMapAfterResume(reason
   // Helper to create proper car and motorcycle SVG icons (shaped, not circles)
   // Color is baked in. Used for both classic Marker url icons and Advanced <img>
   window.createVehicleIcon = (vehicleType = 'auto', color = '#10b981') => {
-    const type = vehicleType || 'auto';
+    const raw = String(vehicleType || 'auto').toLowerCase().trim();
+    const type = raw.includes('moto') ? 'moto'
+        : (raw.includes('camion') || raw === 'truck') ? 'camion'
+        : raw.includes('paila') ? 'paila'
+        : (raw.includes('grua') || raw.includes('grúa')) ? 'grua'
+        : raw.includes('taxi') ? 'taxi'
+        : (raw === 'car' || raw === 'carro' || raw === 'auto') ? 'auto'
+        : (raw || 'auto');
     let svg;
 
     if (type === 'moto') {
