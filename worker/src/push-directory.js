@@ -3,6 +3,8 @@
  * Una fila por teléfono. El uid sale del ID token, no del cuerpo.
  */
 
+import { coordsFromBody, dedupeNearby } from './nearby-drivers.js';
+
 const TOKEN_MIN = 20;
 const LIST_MAX = 2000;
 const TOKEN_MAX_AGE_MS = 60 * 24 * 60 * 60 * 1000;
@@ -20,8 +22,7 @@ export function deviceFromBody(uid, body = {}, now = Date.now()) {
     }
     const types = Array.isArray(body.vehicleTypes) ? body.vehicleTypes : String(body.vehicleTypes || '').split(',');
     const services = Array.isArray(body.serviceTypes) ? body.serviceTypes : String(body.serviceTypes || '').split(',');
-    const lat = Number(body.lat);
-    const lng = Number(body.lng);
+    const coords = coordsFromBody(body);
     return {
         uid: clip(uid, 128),
         token,
@@ -35,9 +36,11 @@ export function deviceFromBody(uid, body = {}, now = Date.now()) {
         service_types: services.map((t) => clip(t, 32).toLowerCase()).filter(Boolean).slice(0, 8).join(','),
         approval_status: clip(body.approvalStatus || body.approval_status, 24).toLowerCase(),
         restricted: body.accountRestricted === true || body.restricted === 1 ? 1 : 0,
-        lat: Number.isFinite(lat) ? lat : null,
-        lng: Number.isFinite(lng) ? lng : null,
-        loc_updated_at: Number.isFinite(lat) ? now : 0,
+        lat: coords ? coords.lat : null,
+        lng: coords ? coords.lng : null,
+        loc_updated_at: coords ? now : 0,
+        has_loc: !!coords,
+        display_name: clip(body.name || body.displayName || body.display_name, 80),
         store_id: clip(body.storeId || body.store_id, 128),
         updated_at: now,
     };
@@ -53,11 +56,13 @@ export function statusFromBody(body = {}, now = Date.now()) {
     if (body.approvalStatus || body.approval_status) patch.approval_status = clip(body.approvalStatus || body.approval_status, 24).toLowerCase();
     if (body.accountRestricted != null) patch.restricted = body.accountRestricted ? 1 : 0;
     if (body.storeId || body.store_id) patch.store_id = clip(body.storeId || body.store_id, 128);
-    const lat = Number(body.lat);
-    const lng = Number(body.lng);
-    if (Number.isFinite(lat) && Number.isFinite(lng)) {
-        patch.lat = lat;
-        patch.lng = lng;
+    if (body.name || body.displayName || body.display_name) {
+        patch.display_name = clip(body.name || body.displayName || body.display_name, 80);
+    }
+    const coords = coordsFromBody(body);
+    if (coords) {
+        patch.lat = coords.lat;
+        patch.lng = coords.lng;
         patch.loc_updated_at = now;
     }
     return patch;
@@ -109,7 +114,7 @@ export function driversFromDeviceRows(rows, now = Date.now()) {
 const DEVICE_COLS = [
     'uid', 'token', 'platform', 'role', 'online', 'zone_id', 'city_id', 'vehicle_type',
     'vehicle_types', 'service_types', 'approval_status', 'restricted', 'lat', 'lng',
-    'loc_updated_at', 'store_id', 'updated_at',
+    'loc_updated_at', 'display_name', 'store_id', 'updated_at',
 ];
 
 export function createD1PushDb(d1) {
@@ -117,6 +122,7 @@ export function createD1PushDb(d1) {
         async upsertDevice(row) {
             const placeholders = DEVICE_COLS.map(() => '?').join(', ');
             const updates = DEVICE_COLS.filter((c) => c !== 'uid' && c !== 'token')
+                .filter((c) => row.has_loc || !['lat', 'lng', 'loc_updated_at'].includes(c))
                 .map((c) => `${c}=excluded.${c}`).join(', ');
             await d1.prepare(
                 `INSERT INTO push_devices (${DEVICE_COLS.join(', ')}) VALUES (${placeholders})
@@ -130,6 +136,19 @@ export function createD1PushDb(d1) {
             const res = await d1.prepare(`UPDATE push_devices SET ${sets} WHERE uid=?`)
                 .bind(...keys.map((k) => patch[k] ?? null), uid).run();
             return res?.meta?.changes || 0;
+        },
+        async listOnlineDrivers(now = Date.now()) {
+            const res = await d1.prepare(
+                `SELECT uid, display_name, vehicle_type, lat, lng, zone_id, city_id,
+                        approval_status, online, restricted, role, loc_updated_at
+                 FROM push_devices
+                 WHERE role = 'driver' AND online = 1 AND restricted = 0
+                   AND approval_status = 'approved'
+                   AND loc_updated_at > ?
+                 ORDER BY loc_updated_at DESC
+                 LIMIT 300`
+            ).bind(now - 3 * 60 * 1000).all();
+            return dedupeNearby(res?.results || [], now);
         },
         async listDevices() {
             const res = await d1.prepare(

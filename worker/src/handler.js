@@ -122,6 +122,9 @@ export function createHandler(deps) {
 
         if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
         if (request.method === 'GET' && path === '/health') return json(cors, 200, { ok: true });
+        if (request.method === 'GET' && path === '/v1/drivers/nearby' && deps.listOnlineDrivers) {
+            return handleNearbyDrivers(request, cors);
+        }
         // Viaje en D1. notify-new y notify-event siguen abajo (no coinciden con esta ruta).
         if (deps.tripRequest && matchTripRoute(path)) {
             return deps.tripRequest(request, cors, path);
@@ -154,6 +157,18 @@ export function createHandler(deps) {
             return json(cors, 500, { error: 'internal', message: 'No se pudo preparar el archivo.' });
         }
     };
+
+    async function handleNearbyDrivers(request, cors) {
+        const token = bearer(request);
+        if (!token) return json(cors, 401, { error: 'unauthenticated', message: 'Inicia sesión.' });
+        try {
+            await deps.verifyIdToken(token);
+        } catch (_) {
+            return json(cors, 401, { error: 'unauthenticated', message: 'La sesión no es válida.' });
+        }
+        const drivers = await deps.listOnlineDrivers();
+        return json(cors, 200, { ok: true, drivers });
+    }
 
     async function handleUpload(request, cors, body) {
         const auth = await who(request);

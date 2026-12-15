@@ -1560,6 +1560,32 @@ export function stopOpsFleetMapListener() {
     hideFleetHud();
 }
 
+export function mergeFleetLocations(drivers) {
+    for (const driver of drivers || []) {
+        if (!driver?.uid || driver.lat == null || driver.lng == null) continue;
+        const prev = latestDriverDocs.get(driver.uid) || {};
+        latestDriverDocs.set(driver.uid, {
+            ...prev,
+            lat: driver.lat,
+            lng: driver.lng,
+            online: true,
+            approvalStatus: driver.approvalStatus || prev.approvalStatus || 'approved',
+            vehicleType: driver.vehicleType || prev.vehicleType || 'auto',
+            name: driver.name || prev.name || '',
+            serviceZoneId: driver.serviceZoneId || driver.zoneId || prev.serviceZoneId || '',
+            updatedAt: driver.updatedAt || Date.now(),
+        });
+    }
+    const entries = [...latestDriverDocs.entries()];
+    const snap = {
+        forEach(fn) {
+            entries.forEach(([id, data]) => fn({ id, data: () => data }));
+        },
+    };
+    lastSnap = snap;
+    renderOpsFleetMap(snap);
+}
+
 export function refreshOpsFleetMapFromCache() {
     if (lastSnap) {
         renderOpsFleetMap(lastSnap);
