@@ -14,6 +14,7 @@ import {
 } from './service-types.js?v=2026.10.26.118';
 
 import { formatLempiras } from './money-format.js';
+import { resolveCategoryUplifts } from './ride-category-offer.js?v=2026.10.26.159';
 const HN_TZ = 'America/Tegucigalpa';
 
 /** Defaults de fábrica (Comayagua). El admin puede cambiarlos y se guardan en Firestore. */
@@ -321,6 +322,7 @@ export function normalizeFixedFaresConfig(raw) {
         nightSurchargeEnabled: src.nightSurchargeEnabled === false ? false : true,
         nightPercent: Math.max(0, Math.min(100, toNum(src.nightPercent, base.nightPercent ?? 25))),
         serviceRates,
+        categoryUplifts: resolveCategoryUplifts(src.categoryUplifts),
         places,
         routes: routesIn.map(normalizeRoute).filter(Boolean),
     };

@@ -18,6 +18,50 @@ export const RIDE_CATEGORY_LABELS = {
 /** Tarjetas del pasajero, en el orden de la lista. La clave vip no cambia. */
 export const RIDE_CARD_IDS = ['moto', 'economico', 'taxi_vip', 'confort', 'familiar', 'vip'];
 
+/**
+ * Recargo sobre el precio final de Económico (mínimo, ruta fija y noche ya incluidos).
+ * Taxi VIP +10, Confort +20, Familiar +30, Premium (vip) +50. El admin puede cambiarlos.
+ */
+export const CATEGORY_UPLIFT_IDS = ['taxi_vip', 'confort', 'familiar', 'vip'];
+
+export const CATEGORY_UPLIFT_DEFAULTS = {
+    taxi_vip: 10,
+    confort: 20,
+    familiar: 30,
+    vip: 50
+};
+
+export const CATEGORY_UPLIFT_LABELS = {
+    taxi_vip: 'Taxi VIP',
+    confort: 'Confort',
+    familiar: 'Familiar',
+    vip: 'Premium'
+};
+
+export function categoryUpliftKey({ pick, rideCategory } = {}) {
+    const chosen = String(pick || rideCategory || '').toLowerCase();
+    return Object.prototype.hasOwnProperty.call(CATEGORY_UPLIFT_DEFAULTS, chosen) ? chosen : null;
+}
+
+export function resolveCategoryUplifts(saved) {
+    const src = saved && typeof saved === 'object' ? saved : {};
+    const out = {};
+    CATEGORY_UPLIFT_IDS.forEach((id) => {
+        const n = Number(src[id]);
+        out[id] = Number.isFinite(n) && n >= 0 ? Math.min(300, n) : CATEGORY_UPLIFT_DEFAULTS[id];
+    });
+    return out;
+}
+
+/** Redondeo a centavos: 383.97 × 1.10 = 422.37. */
+export function applyCategoryUplift(fare, key, saved) {
+    const amount = Math.round((Number(fare) || 0) * 100) / 100;
+    const id = categoryUpliftKey({ pick: key });
+    if (!id) return amount;
+    const pct = resolveCategoryUplifts(saved)[id];
+    return Math.round(amount * (1 + pct / 100) * 100) / 100;
+}
+
 /** Igual a la tarifa actual de Taxi VIP / Moto, hasta que el admin las cambie. */
 export const RIDE_CATEGORY_RATE_DEFAULTS = {
     moto: { base: 20, perKm: 18 },
