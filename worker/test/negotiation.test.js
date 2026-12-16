@@ -58,18 +58,29 @@ test('aceptar no usa la contraoferta de otro conductor ni el precio del cliente'
     assert.equal(withCounter.priceNum, 95);
     assert.equal(withCounter.negotiatedBy, 'agreed');
 
+    const pendingOffer = {
+        ...trip,
+        driverBids: { libre: { driverId: 'libre', price: 110, at: now } },
+        negotiatedPrice: 70,
+        negotiatedBy: 'passenger',
+        passengerCounterTargetDriverId: 'otro',
+    };
+    const whileWaiting = acceptTrip(pendingOffer, { uid: 'libre' }, { priceNum: 110 }, null, now);
+    assert.equal(whileWaiting.priceNum, 80);
+    assert.equal(whileWaiting.negotiatedPrice, null);
+
     const expired = {
         ...trip,
         driverBids: {
             libre: { driverId: 'libre', price: 110, passengerCounterPrice: 95, passengerCounterAt: now - 5 * 60 * 1000 },
         },
     };
-    const afterExpiry = acceptTrip(expired, { uid: 'libre' }, { priceNum: 95 }, null, now);
-    assert.equal(afterExpiry.priceNum, 110);
+    const afterExpiry = acceptTrip(expired, { uid: 'libre' }, { priceNum: 110 }, null, now);
+    assert.equal(afterExpiry.priceNum, 80);
 
-    const wild = {
+    const wildCounter = {
         ...trip,
-        driverBids: { libre: { driverId: 'libre', price: 400, passengerCounterAt: now } },
+        driverBids: { libre: { driverId: 'libre', price: 110, passengerCounterPrice: 400, passengerCounterAt: now } },
     };
-    assert.throws(() => acceptTrip(wild, { uid: 'libre' }, { priceNum: 400 }, null, now), (err) => err.status === 400);
+    assert.throws(() => acceptTrip(wildCounter, { uid: 'libre' }, { priceNum: 400 }, null, now), (err) => err.status === 400);
 });

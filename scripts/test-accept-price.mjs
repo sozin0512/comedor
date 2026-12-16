@@ -1,5 +1,5 @@
 /**
- * El conductor acepta solo su oferta o su contraoferta, nunca la de otro.
+ * ACEPTAR cierra al precio publicado, o a la contraoferta vigente de ese conductor.
  *   node scripts/test-accept-price.mjs
  */
 import fs from 'node:fs';
@@ -27,6 +27,17 @@ const trip = {
 assert.equal(resolveDriverAcceptPrice(trip, 'libre', now).priceNum, 95);
 assert.equal(resolveDriverAcceptPrice(trip, 'libre', now).source, 'counter');
 
+const pending = {
+    priceNum: 80,
+    suggestedPriceNum: 100,
+    negotiatedPrice: 70,
+    negotiatedBy: 'passenger',
+    passengerCounterTargetDriverId: 'otro',
+    driverBids: { libre: { price: 110 } },
+};
+assert.equal(resolveDriverAcceptPrice(pending, 'libre', now).priceNum, 80);
+assert.equal(resolveDriverAcceptPrice(pending, 'libre', now).source, 'published');
+
 const expired = {
     ...trip,
     driverBids: {
@@ -34,8 +45,8 @@ const expired = {
         libre: { price: 110, passengerCounterPrice: 95, passengerCounterAt: now - 5 * 60 * 1000 },
     },
 };
-assert.equal(resolveDriverAcceptPrice(expired, 'libre', now).priceNum, 110);
-assert.equal(resolveDriverAcceptPrice(expired, 'libre', now).source, 'offer');
+assert.equal(resolveDriverAcceptPrice(expired, 'libre', now).priceNum, 80);
+assert.equal(resolveDriverAcceptPrice(expired, 'libre', now).source, 'published');
 
 const noBid = { ...trip, driverBids: { otro: trip.driverBids.otro } };
 assert.equal(resolveDriverAcceptPrice(noBid, 'libre', now).priceNum, 80);
@@ -44,5 +55,7 @@ assert.equal(resolveDriverAcceptPrice(noBid, 'libre', now).source, 'published');
 const app = fs.readFileSync(new URL('../js/app.js', import.meta.url), 'utf8');
 assert.match(app, /resolveDriverAcceptPrice\(t, currentUser\.uid\)/);
 assert.doesNotMatch(app, /priceNum = parseFloat\(t\.negotiatedPrice\)/);
+assert.equal((app.match(/driverAcceptQuote\(t/g) || []).length, 3);
+assert.doesNotMatch(app, /acceptPriceNum = hasPassengerCounter/);
 
 console.log('ok');

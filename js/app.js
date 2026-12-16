@@ -11805,6 +11805,19 @@ if (document.readyState === 'loading') {
             return result;
         }
 
+        function driverAcceptQuote(t, listedPriceNum = 0) {
+            const agreed = resolveDriverAcceptPrice(t, currentUser?.uid);
+            const acceptPriceNum = agreed.priceNum > 0 ? agreed.priceNum : (Number(listedPriceNum) || 0);
+            const hasPassengerCounter = agreed.source === 'counter';
+            const passengerCounterPrice = hasPassengerCounter ? agreed.priceNum : null;
+            const priceLabel = isZoneBillingTrip(t)
+                ? 'Por zona al entregar'
+                : (acceptPriceNum > 0
+                    ? `${formatLempiras(acceptPriceNum)}`
+                    : (t.price && t.price !== 'Por confirmar' ? t.price : '—'));
+            return { acceptPriceNum, hasPassengerCounter, passengerCounterPrice, priceLabel };
+        }
+
         function syncDriverOfferFairCta(t, summary) {
             const cards = document.querySelectorAll(`.driver-offer-stats[data-trip-id="${t.id}"]`);
             if (!cards.length) return;
@@ -11814,19 +11827,8 @@ if (document.readyState === 'loading') {
 
             const priceFair = isDriverListedPriceFair(t, summary);
             const myBid = getMyDriverBid(t);
-            const passengerCounterPrice = getDriverPassengerCounterPrice(t, myBid);
-            const hasPassengerCounter = passengerCounterPrice != null;
-            const acceptPriceNum = hasPassengerCounter
-                ? passengerCounterPrice
-                : ((t.negotiatedBy === 'passenger' && t.negotiatedPrice != null)
-                    ? parseFloat(t.negotiatedPrice)
-                    : listedPriceNum);
+            const { acceptPriceNum, hasPassengerCounter, passengerCounterPrice, priceLabel } = driverAcceptQuote(t, listedPriceNum);
             const showDirectAccept = hasPassengerCounter || (priceFair && acceptPriceNum > 0) || isZoneBillingTrip(t);
-            const priceLabel = isZoneBillingTrip(t) ? 'Por zona al entregar' : hasPassengerCounter
-                ? `${formatLempiras(passengerCounterPrice)}`
-                : (t.negotiatedPrice != null
-                    ? `${formatLempiras(parseFloat(t.negotiatedPrice))}`
-                    : (t.price || '—'));
             const passengerRejectedMyPrice = t.lastRejectedDriverPrice != null
                 && t.lastRejectedDriverId === currentUser?.uid
                 && t.negotiatedPrice == null;
@@ -12087,21 +12089,8 @@ if (document.readyState === 'loading') {
                 listedPriceNum = estimateTripPriceFromPoints(t) || 0;
             }
             const priceFair = isDriverListedPriceFair(t, distSummary);
-            const passengerCounterPrice = getDriverPassengerCounterPrice(t, myBid);
-            const hasPassengerCounter = passengerCounterPrice != null;
-            const acceptPriceNum = hasPassengerCounter
-                ? passengerCounterPrice
-                : ((t.negotiatedBy === 'passenger' && t.negotiatedPrice != null)
-                    ? parseFloat(t.negotiatedPrice)
-                    : listedPriceNum);
+            const { acceptPriceNum, hasPassengerCounter, passengerCounterPrice, priceLabel } = driverAcceptQuote(t, listedPriceNum);
             const showDirectAccept = hasPassengerCounter || (priceFair && acceptPriceNum > 0) || isZoneBillingTrip(t);
-            const priceLabel = isZoneBillingTrip(t) ? 'Por zona al entregar' : hasPassengerCounter
-                ? `${formatLempiras(passengerCounterPrice)}`
-                : (t.negotiatedPrice != null
-                    ? `${formatLempiras(parseFloat(t.negotiatedPrice))}`
-                    : (listedPriceNum > 0
-                        ? `${formatLempiras(listedPriceNum)}`
-                        : (t.price && t.price !== 'Por confirmar' ? t.price : '—')));
             const isUnverified = t.clientVerified === false || t.clientApprovalStatus === 'pending';
             const isFirstTrip = isClientFirstTripFlag(t);
             const unverifiedAlert = isUnverified

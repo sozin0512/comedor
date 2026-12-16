@@ -1,7 +1,9 @@
 /**
- * Precio con el que un conductor acepta un viaje en regateo.
- * Solo cuenta la contraoferta o la oferta de ESE conductor.
- * El negotiatedPrice del viaje puede ser la contraoferta a otro.
+ * Precio con el que un conductor toca ACEPTAR.
+ * ACEPTAR cierra al precio que publicó el pasajero.
+ * La oferta propia del conductor no cuenta: el pasajero la acepta desde su lista.
+ * Sí cuenta la contraoferta vigente del pasajero a ESE conductor.
+ * negotiatedPrice del viaje puede ser la contraoferta a otro.
  */
 
 export const BID_TTL_MS = 4 * 60 * 1000;
@@ -40,18 +42,14 @@ function counterIsFresh(bid, now) {
 }
 
 /**
- * Contraoferta vigente de este conductor, si no su oferta, si no el precio publicado.
- * @returns {{ priceNum: number, source: 'counter' | 'offer' | 'published' }}
+ * Contraoferta vigente de este conductor, o el precio publicado por el pasajero.
+ * @returns {{ priceNum: number, source: 'counter' | 'published' }}
  */
 export function resolveDriverAcceptPrice(trip, driverId, now = Date.now()) {
     const published = publishedTripPrice(trip);
     const bid = driverId ? trip?.driverBids?.[driverId] : null;
     if (bid && counterIsFresh(bid, now)) {
         return { priceNum: roundMoney(bid.passengerCounterPrice), source: 'counter' };
-    }
-    const offer = Number(bid?.price);
-    if (bid && Number.isFinite(offer) && offer > 0) {
-        return { priceNum: roundMoney(offer), source: 'offer' };
     }
     return { priceNum: published, source: 'published' };
 }
