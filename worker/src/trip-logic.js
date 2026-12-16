@@ -283,6 +283,40 @@ export function takeDriverBid(trip, actor, driverId, now) {
     };
 }
 
+export const VIEWER_KEEP_MS = 45_000;
+
+/** El conductor sigue mirando. No depende de Firestore. */
+export function recordTripView(trip, actor, fields, now) {
+    if (!trip) throw fail(404, 'not-found', 'El viaje no existe.');
+    if (trip.status !== 'pending') throw fail(409, 'failed-precondition', 'Este viaje ya no se está buscando.');
+    if (!actor?.uid || actor.uid === trip.clientId) {
+        throw fail(403, 'permission-denied', 'No podés marcarte como quien mira.');
+    }
+    const prev = trip.viewedBy && typeof trip.viewedBy === 'object' && !Array.isArray(trip.viewedBy)
+        ? { ...trip.viewedBy }
+        : {};
+    const old = prev[actor.uid] && typeof prev[actor.uid] === 'object' ? prev[actor.uid] : {};
+    const lat = Number(fields?.lat);
+    const lng = Number(fields?.lng);
+    prev[actor.uid] = {
+        driverId: actor.uid,
+        name: String(fields?.name || old.name || 'Conductor').slice(0, 80),
+        photo: fields?.photo || old.photo || null,
+        rating: fields?.rating || old.rating || null,
+        vehicleType: fields?.vehicleType || old.vehicleType || null,
+        lat: Number.isFinite(lat) ? lat : (old.lat ?? null),
+        lng: Number.isFinite(lng) ? lng : (old.lng ?? null),
+        viewedAt: Number(old.viewedAt) || now,
+        lastViewedAt: now,
+    };
+    const viewedBy = {};
+    for (const [id, entry] of Object.entries(prev)) {
+        const at = Number(entry?.lastViewedAt || entry?.viewedAt || 0);
+        if (at && now - at <= VIEWER_KEEP_MS) viewedBy[id] = entry;
+    }
+    return { ...trip, viewedBy, updatedAt: now, backend: 'd1' };
+}
+
 export function canReadTrip(trip, uid) {
     if (!trip || !uid) return false;
     if (trip.clientId === uid || trip.driverId === uid) return true;

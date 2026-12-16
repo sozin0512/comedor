@@ -52,7 +52,10 @@
     }
 
     function viewers(data) {
-        try { return (window.hrNormalizeTripViewedBy || (() => []))(data?.viewedBy); } catch (_) { return []; }
+        try {
+            if (typeof window.hrFreshTripViewers === 'function') return window.hrFreshTripViewers(data);
+            return (window.hrNormalizeTripViewedBy || (() => []))(data?.viewedBy);
+        } catch (_) { return []; }
     }
 
     function renderMap(data) {
