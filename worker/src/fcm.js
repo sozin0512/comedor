@@ -13,6 +13,14 @@ import {
 } from './trip-alert-rules.js';
 
 export const FCM_INVALID_CODES = new Set(['UNREGISTERED', 'INVALID_ARGUMENT', 'NOT_FOUND', 'SENDER_ID_MISMATCH']);
+
+/** Código si este token hay que borrarlo. INVALID_ARGUMENT solo cuando el texto habla del token. */
+export function invalidFcmTokenCode(code, message = '') {
+    const c = String(code || '');
+    if (c === 'UNREGISTERED' || c === 'NOT_FOUND' || c === 'SENDER_ID_MISMATCH') return c;
+    if (c === 'INVALID_ARGUMENT' && /token/i.test(String(message || ''))) return c;
+    return '';
+}
 const RETRYABLE = new Set(['UNAVAILABLE', 'INTERNAL', 'QUOTA_EXCEEDED', 'RESOURCE_EXHAUSTED']);
 
 function clickLinkFor(type, data, openNotifications) {
@@ -101,7 +109,7 @@ export async function sendToTokens({ projectId, getToken, fetchImpl = fetch, val
         const code = details.map((d) => d.errorCode).find(Boolean) || err?.error?.status || String(res.status);
         if (attempt === 0 && (RETRYABLE.has(code) || res.status >= 500)) return sendOne(token, 1);
         failed += 1;
-        if (FCM_INVALID_CODES.has(code) && code !== 'INVALID_ARGUMENT') invalid.push(token);
+        if (invalidFcmTokenCode(code, err?.error?.message)) invalid.push(token);
     };
     await Promise.all([...new Set(tokens)].map((t) => sendOne(t)));
     return { sent, failed, invalid };

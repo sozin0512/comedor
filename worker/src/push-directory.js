@@ -157,9 +157,40 @@ export function createD1PushDb(d1) {
             return res?.results || [];
         },
         async getOutbox(kind, id) {
-            return d1.prepare('SELECT * FROM alert_outbox WHERE kind=? AND ref_id=?').bind(kind, id).first();
+            const row = await d1.prepare('SELECT * FROM alert_outbox WHERE kind=? AND ref_id=?').bind(kind, id).first();
+            if (!row) return null;
+            return { ...row, id: row.ref_id, payload: parsePayload(row.payload) };
+        },
+        async deleteTokens(tokens) {
+            const list = [...new Set((tokens || []).filter(Boolean))];
+            if (!list.length) return 0;
+            const marks = list.map(() => '?').join(', ');
+            const res = await d1.prepare(`DELETE FROM push_devices WHERE token IN (${marks})`).bind(...list).run();
+            return res?.meta?.changes || 0;
+        },
+        async getTripRow(id) {
+            return d1.prepare('SELECT id, status, driver_id FROM trips WHERE id=?').bind(id).first();
+        },
+        async insertAlertLogs(rows) {
+            if (!rows?.length) return;
+            const stmt = d1.prepare(
+                `INSERT INTO alert_log (ref_id, kind, uid, token_suffix, ok, error, created_at)
+                 VALUES (?, ?, ?, ?, ?, ?, ?)`
+            );
+            await d1.batch(rows.map((r) => stmt.bind(
+                r.ref_id, r.kind, r.uid || '', r.token_suffix || '', r.ok ? 1 : 0, r.error || '', r.created_at
+            )));
+        },
+        async pruneAlertLog(before) {
+            await d1.prepare('DELETE FROM alert_log WHERE created_at < ?').bind(before).run();
         },
         async saveOutbox(row) {
+            if (row.keepPayload) {
+                await d1.prepare(
+                    `UPDATE alert_outbox SET done=?, tries=?, claim_at=?, last_error=? WHERE kind=? AND ref_id=?`
+                ).bind(row.done ? 1 : 0, row.tries || 0, row.claim_at || 0, row.last_error || '', row.kind, row.id).run();
+                return;
+            }
             await d1.prepare(
                 `INSERT INTO alert_outbox (kind, ref_id, payload, created_at, done, tries, claim_at, last_error)
                  VALUES (?, ?, ?, ?, ?, ?, ?, ?)
@@ -189,15 +220,22 @@ export function createD1PushDb(d1) {
     };
 }
 
-function parsePayload(raw) {
-    if (raw && typeof raw === 'object') return raw;
-    try { return JSON.parse(raw || '{}'); } catch (_) { return {}; }
+export function parsePayload(raw) {
+    let value = raw;
+    for (let i = 0; i < 3; i += 1) {
+        if (value && typeof value === 'object') return value;
+        if (typeof value !== 'string' || !value) break;
+        try { value = JSON.parse(value); } catch (_) { break; }
+    }
+    return value && typeof value === 'object' ? value : {};
 }
 
 /** Doble de D1 en memoria, para las pruebas. */
 export function createMemoryPushDb() {
     const devices = new Map();
     const outbox = new Map();
+    const trips = new Map();
+    const logs = [];
     const key = (uid, token) => `${uid}\0${token}`;
     const okey = (kind, id) => `${kind}\0${id}`;
     return {
@@ -216,20 +254,55 @@ export function createMemoryPushDb() {
         async listDevices() {
             return [...devices.values()].sort((a, b) => b.updated_at - a.updated_at).slice(0, LIST_MAX);
         },
+        async deleteTokens(tokens) {
+            const drop = new Set(tokens || []);
+            let n = 0;
+            for (const [k, row] of devices) {
+                if (!drop.has(row.token)) continue;
+                devices.delete(k);
+                n += 1;
+            }
+            return n;
+        },
+        async putTrip(row) {
+            trips.set(row.id, { ...row });
+        },
+        async getTripRow(id) {
+            return trips.get(id) || null;
+        },
+        async insertAlertLogs(rows) {
+            logs.push(...(rows || []).map((r) => ({ ...r })));
+        },
+        async listAlertLogs() {
+            return logs.map((r) => ({ ...r }));
+        },
+        async pruneAlertLog(before) {
+            for (let i = logs.length - 1; i >= 0; i -= 1) {
+                if (logs[i].created_at < before) logs.splice(i, 1);
+            }
+        },
+        async rawOutboxPayload(kind, id) {
+            return outbox.get(okey(kind, id))?.payload;
+        },
         async getOutbox(kind, id) {
-            return outbox.get(okey(kind, id)) || null;
+            const row = outbox.get(okey(kind, id));
+            if (!row) return null;
+            return { ...row, id: row.ref_id || row.id, payload: parsePayload(row.payload) };
         },
         async saveOutbox(row) {
             const prev = outbox.get(okey(row.kind, row.id)) || {};
             outbox.set(okey(row.kind, row.id), {
                 ...prev,
                 ...row,
-                payload: row.payload,
+                payload: row.keepPayload ? prev.payload : JSON.stringify(row.payload || {}),
                 ref_id: row.id,
+                keepPayload: undefined,
             });
         },
         async pendingOutbox(now, maxAgeMs) {
-            return [...outbox.values()].filter((row) => !row.done && (row.tries || 0) < 3 && now - row.created_at < maxAgeMs);
+            return [...outbox.values()]
+                .filter((row) => !row.done && (row.tries || 0) < 3 && now - row.created_at < maxAgeMs)
+                .map((row) => ({ ...row, id: row.ref_id || row.id, payload: parsePayload(row.payload) }));
         },
     };
 }

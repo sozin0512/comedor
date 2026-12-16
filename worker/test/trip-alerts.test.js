@@ -43,7 +43,8 @@ test('elige conductores de la ciudad, del departamento y con el vehículo correc
         { uid: 'car', user: { role: 'driver', vehicleType: 'auto', serviceZoneId: 'tegucigalpa' }, loc: {} },
         { uid: 'far', user: { role: 'driver', vehicleType: 'moto', serviceZoneId: 'san-pedro-sula' }, loc: {} },
         { uid: 'susp', user: { role: 'driver', vehicleType: 'moto', serviceZoneId: 'tegucigalpa', approvalStatus: 'suspended' }, loc: {} },
-        { uid: 'client', user: { role: 'client' }, loc: {} },
+        { uid: 'client', user: { role: 'client', serviceZoneId: 'tegucigalpa' }, loc: { serviceZoneId: 'tegucigalpa' } },
+        { uid: 'boss', user: { role: 'supervisor', serviceZoneId: 'tegucigalpa' }, loc: { serviceZoneId: 'tegucigalpa', online: true } },
         { uid: 'declined', user: { role: 'driver', vehicleType: 'moto', serviceZoneId: 'tegucigalpa' }, loc: {} },
     ];
     const { cityList, nearbyList } = pickRecipients({ ...baseTrip, declinedDriverIds: ['declined'] }, drivers);
