@@ -1,4 +1,5 @@
 /** Reglas del viaje. Firestore no interviene. */
+import { priceWithinOfferRange, resolveDriverAcceptPrice } from '../../js/accept-price.mjs';
 
 const CLIENT_CANCEL = ['pending', 'scheduled', 'accepted', 'in_progress'];
 const DRIVER_CANCEL = ['accepted', 'in_progress', 'scheduled'];
@@ -82,10 +83,26 @@ export function acceptTrip(trip, actor, fields, otherActive, now) {
         'driverVehiclePhotos', 'driverVehicleType', 'serviceType', 'driverRating', 'pin',
         'driverArrived', 'acceptedAt', 'offeredToDriverId', 'offeredToDriverName', 'offerSentAt',
         'offerDistanceKm', 'candidateDriverIds', 'scheduledDriverReserved', 'scheduledReservedAt',
-        'price', 'priceNum',
     ];
     for (const key of allowed) {
         if (Object.prototype.hasOwnProperty.call(patch, key)) next[key] = patch[key];
+    }
+    // El precio lo calcula el viaje guardado. price / priceNum del cliente se ignoran.
+    const agreed = resolveDriverAcceptPrice(trip, actor.uid, now);
+    if (negotiationAllowed(trip)) {
+        const suggested = Number(trip.suggestedPriceNum || trip.originalPriceNum || 0);
+        if (suggested > 0 && !priceWithinOfferRange(suggested, agreed.priceNum)) {
+            throw fail(400, 'invalid-argument', 'El precio acordado está fuera del rango permitido.');
+        }
+    }
+    next.priceNum = agreed.priceNum;
+    if (agreed.priceNum > 0) next.price = `L. ${agreed.priceNum}`;
+    if (agreed.source === 'published') {
+        next.negotiatedPrice = null;
+        next.negotiatedBy = null;
+    } else {
+        next.negotiatedPrice = agreed.priceNum;
+        next.negotiatedBy = 'agreed';
     }
     next.driverId = actor.uid;
     next.status = patch.status === 'scheduled' ? 'scheduled' : 'accepted';
@@ -155,6 +172,115 @@ export function applyTripPatch(trip, actor, patch, now) {
     next.updatedAt = now;
     next.backend = 'd1';
     return next;
+}
+
+const BID_TTL_MS = 4 * 60 * 1000;
+const OFFER_MIN_RATIO = 0.7;
+const OFFER_MAX_RATIO = 2.5;
+
+export function negotiationAllowed(trip) {
+    if (!trip || trip.status !== 'pending') return false;
+    if (trip.birthdayFree || trip.paymentMethod === 'birthday_gift') return false;
+    if (trip.paymentMethod === 'saldo') return false;
+    if (trip.zoneBilling === true || trip.billingMode === 'zone') return false;
+    if (trip.negotiationEnabled === false) return false;
+    return true;
+}
+
+export function clampOffer(suggested, price) {
+    const p = Math.round(Number(price));
+    const s = Number(suggested);
+    if (!Number.isFinite(p) || p <= 0) return { ok: false, message: 'Precio inválido.' };
+    if (Number.isFinite(s) && s > 0) {
+        const min = Math.max(1, Math.round(s * OFFER_MIN_RATIO));
+        const max = Math.max(min, Math.round(s * OFFER_MAX_RATIO));
+        if (p < min) return { ok: false, message: `El mínimo es L. ${min}.` };
+        if (p > max) return { ok: false, message: `El máximo es L. ${max}.` };
+    }
+    return { ok: true, price: p };
+}
+
+export function placeDriverBid(trip, actor, fields, now) {
+    if (!negotiationAllowed(trip)) throw fail(409, 'failed-precondition', 'Este viaje no se regatea.');
+    if (!actor?.uid || actor.uid === trip.clientId) {
+        throw fail(403, 'permission-denied', 'Solo un conductor puede ofertar.');
+    }
+    const suggested = Number(trip.suggestedPriceNum || trip.originalPriceNum || trip.priceNum);
+    const check = clampOffer(suggested, fields?.price);
+    if (!check.ok) throw fail(400, 'invalid-argument', check.message);
+    const bids = { ...(trip.driverBids || {}) };
+    const prev = bids[actor.uid] || {};
+    bids[actor.uid] = {
+        driverId: actor.uid,
+        name: String(fields?.name || prev.name || 'Conductor').slice(0, 80),
+        photo: fields?.photo || prev.photo || null,
+        rating: fields?.rating || prev.rating || '5.0',
+        price: check.price,
+        vehicleType: fields?.vehicleType || prev.vehicleType || 'auto',
+        plate: fields?.plate || prev.plate || null,
+        distanceKm: fields?.distanceKm ?? prev.distanceKm ?? null,
+        at: prev.at || now,
+        updatedAt: now,
+        expiresAt: now + BID_TTL_MS,
+        passengerCounterPrice: null,
+        passengerCounterAt: null,
+    };
+    return { ...trip, driverBids: bids, updatedAt: now, backend: 'd1' };
+}
+
+export function placePassengerCounter(trip, actor, driverId, price, now) {
+    if (!negotiationAllowed(trip)) throw fail(409, 'failed-precondition', 'Este viaje no se regatea.');
+    if (actor?.uid !== trip.clientId) throw fail(403, 'permission-denied', 'Solo el pasajero puede contraofertar.');
+    const bid = trip.driverBids?.[driverId];
+    if (!bid?.price) throw fail(404, 'not-found', 'Esa oferta ya no está.');
+    if (bid.expiresAt && now > Number(bid.expiresAt)) {
+        throw fail(409, 'failed-precondition', 'La oferta ya venció.');
+    }
+    const suggested = Number(trip.suggestedPriceNum || trip.originalPriceNum || trip.priceNum);
+    const check = clampOffer(suggested, price);
+    if (!check.ok) throw fail(400, 'invalid-argument', check.message);
+    const bids = { ...trip.driverBids, [driverId]: { ...bid, passengerCounterPrice: check.price, passengerCounterAt: now, updatedAt: now, expiresAt: now + BID_TTL_MS } };
+    return {
+        ...trip,
+        driverBids: bids,
+        negotiatedPrice: check.price,
+        negotiatedBy: 'passenger',
+        passengerCounterTargetDriverId: driverId,
+        updatedAt: now,
+        backend: 'd1',
+    };
+}
+
+/** El pasajero elige la oferta del conductor. El precio acordado queda en priceNum. */
+export function takeDriverBid(trip, actor, driverId, now) {
+    if (!trip || trip.status !== 'pending') throw fail(409, 'failed-precondition', 'Este viaje ya no está disponible.');
+    if (actor?.uid !== trip.clientId) throw fail(403, 'permission-denied', 'Solo el pasajero puede aceptar.');
+    const bid = trip.driverBids?.[driverId];
+    if (!bid?.price) throw fail(404, 'not-found', 'Esa oferta ya no está.');
+    if (bid.passengerCounterPrice) {
+        throw fail(409, 'failed-precondition', 'Esperá a que el conductor acepte tu contraoferta.');
+    }
+    if (bid.expiresAt && now > Number(bid.expiresAt)) {
+        throw fail(409, 'failed-precondition', 'La oferta ya venció.');
+    }
+    const priceNum = Number(bid.price);
+    return {
+        ...trip,
+        status: 'accepted',
+        driverId,
+        driverName: bid.name || null,
+        driverPhoto: bid.photo || null,
+        driverVehicleType: bid.vehicleType || trip.serviceType || 'auto',
+        driverRating: bid.rating || '5.0',
+        priceNum,
+        price: `L. ${priceNum}`,
+        negotiatedPrice: priceNum,
+        negotiatedBy: 'agreed',
+        acceptedAt: now,
+        driverArrived: false,
+        updatedAt: now,
+        backend: 'd1',
+    };
 }
 
 export function canReadTrip(trip, uid) {

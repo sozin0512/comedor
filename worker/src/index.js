@@ -174,6 +174,20 @@ export function createRuntime(env) {
             store: createTripStore(env.PUSH_DB, { room: env.TRIP_ROOM }),
             room: env.TRIP_ROOM,
             verifyIdToken: (token) => verifyFirebaseIdToken(token, { projectId: config.projectId }),
+            notifyUser: async (uid, job) => {
+                if (!uid || !job) return;
+                const rows = await createD1PushDb(env.PUSH_DB).listDevices();
+                const tokens = rows.filter((row) => row.uid === uid && row.token).map((row) => row.token);
+                if (!tokens.length) return;
+                const { config: cfg, getToken } = pushDeps(env);
+                await sendJobs({ projectId: cfg.projectId, getToken }, [{
+                    driverId: uid,
+                    title: job.title,
+                    body: job.body,
+                    data: job.data || {},
+                    tokens,
+                }]);
+            },
         }) : null,
         listOnlineDrivers: env.PUSH_DB
             ? () => createD1PushDb(env.PUSH_DB).listOnlineDrivers(Date.now())
