@@ -11,7 +11,10 @@ import {
     registeredCardFlags,
     rideCardIsOff,
     firstSelectableCard,
-    rideCategoryLabel
+    rideCategoryLabel,
+    applyCategoryUplift,
+    categoryUpliftKey,
+    resolveCategoryUplifts
 } from '../js/ride-category-offer.js';
 
 const require = createRequire(import.meta.url);
@@ -70,6 +73,14 @@ eq('servidor: económico para todo Taxi VIP', server.driverQualifiesForCategory(
 eq('servidor: taxi tradicional no', server.driverQualifiesForCategory(taxi, 'economico'), false);
 eq('servidor: familiar', server.driverQualifiesForCategory(familiar, 'familiar'), true);
 eq('la corona se muestra como Premium', rideCategoryLabel('vip'), 'Premium');
+eq('económico no lleva recargo', applyCategoryUplift(383.97, 'economico'), 383.97);
+eq('taxi vip +10', applyCategoryUplift(383.97, 'taxi_vip'), 422.37);
+eq('confort +20', applyCategoryUplift(383.97, 'confort'), 460.76);
+eq('familiar +30', applyCategoryUplift(383.97, 'familiar'), 499.16);
+eq('premium +50', applyCategoryUplift(383.97, 'vip'), 575.96);
+eq('moto no es recargo', categoryUpliftKey({ pick: 'moto', rideCategory: 'moto' }), null);
+eq('el admin cambia el porcentaje', applyCategoryUplift(100, 'confort', { confort: 15 }), 115);
+eq('sin guardar usa 10/20/30/50', resolveCategoryUplifts(null), { taxi_vip: 10, confort: 20, familiar: 30, vip: 50 });
 const flagsCiudad = registeredCardFlags({ moto: 2, car: 4, confort: 1, familiar: 0, vip: 0 });
 eq('sin familiar registrado', flagsCiudad.familiar, false);
 eq('sin premium registrado', flagsCiudad.vip, false);

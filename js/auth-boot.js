@@ -20,7 +20,7 @@ import {
     signInWithCredential,
     browserPopupRedirectResolver
 } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js';
-import { APP_CONFIG } from './config.js?v=2026.10.26.159';
+import { APP_CONFIG } from './config.js?v=2026.10.26.160';
 import {
     saveUserLogin,
     loadDriverLogin,
@@ -29,9 +29,9 @@ import {
     shouldSkipDriverAutoLogin,
     clearSkipDriverAutoLogin,
     shouldKeepSession
-} from './driver-session.js?v=2026.10.26.159';
-import { applyAuthRoleUi } from './auth-ui.js?v=2026.10.26.159';
-import { initInstallHomeUi } from './pwa-install.js?v=2026.10.26.159';
+} from './driver-session.js?v=2026.10.26.160';
+import { applyAuthRoleUi } from './auth-ui.js?v=2026.10.26.160';
+import { initInstallHomeUi } from './pwa-install.js?v=2026.10.26.160';
 window.APP_CONFIG = APP_CONFIG;
 
 function getPersistentAuth(app) {

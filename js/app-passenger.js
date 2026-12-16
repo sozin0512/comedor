@@ -1172,6 +1172,13 @@ window.calculateTripRoute = async (options = {}) => {
                 price = Number(fixedFareMeta.price);
             }
         }
+        if (typeof window.applyRideCategoryUplift === 'function') {
+            price = window.applyRideCategoryUplift(price, {
+                pick: window.currentRidePick,
+                rideCategory: window.currentRideCategory,
+                serviceType
+            });
+        }
 
         const duration = (!isHourlyCalc && route && typeof window.formatRouteDuration === 'function')
             ? window.formatRouteDuration(route)
