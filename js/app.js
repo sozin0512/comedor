@@ -12,6 +12,7 @@ import {
     Timestamp
 } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 import { APP_CONFIG } from "./config.js?v=2026.10.26.158";
+import { resolveDriverAcceptPrice } from "./accept-price.mjs?v=2026.10.26.158";
 import { showEnlargedPhoto as sharedShowEnlargedPhoto } from "./photo-viewer.js?v=2026.10.26.158";
 import {
     initMarketDetection, isUsMarket, formatMoney, applyMarketFromCoords,
@@ -13737,14 +13738,10 @@ if (document.readyState === 'loading') {
                 const pdBatchWith = (driverBusy && window.hrPedidoDoble?.canPair?.(activeTrip, { id, ...t })) ? activeTrip.id : null;
 
                 const originalPriceNum = parseTripPrice(t);
-                const myBid = t.driverBids?.[currentUser.uid];
                 let priceNum = originalPriceNum;
                 if (isTripNegotiationEnabled(t)) {
-                    if (myBid) {
-                        priceNum = getEffectiveBidPrice(myBid) || parseFloat(myBid.price) || originalPriceNum;
-                    } else if (t.negotiatedPrice != null) {
-                        priceNum = parseFloat(t.negotiatedPrice);
-                    }
+                    const agreed = resolveDriverAcceptPrice(t, currentUser.uid);
+                    if (agreed.priceNum > 0) priceNum = agreed.priceNum;
                 }
                 const isBirthdayGift = t.birthdayFree || t.paymentMethod === 'birthday_gift';
 

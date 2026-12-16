@@ -1,4 +1,5 @@
 /** Reglas del viaje. Firestore no interviene. */
+import { priceWithinOfferRange, resolveDriverAcceptPrice } from '../../js/accept-price.mjs';
 
 const CLIENT_CANCEL = ['pending', 'scheduled', 'accepted', 'in_progress'];
 const DRIVER_CANCEL = ['accepted', 'in_progress', 'scheduled'];
@@ -82,10 +83,26 @@ export function acceptTrip(trip, actor, fields, otherActive, now) {
         'driverVehiclePhotos', 'driverVehicleType', 'serviceType', 'driverRating', 'pin',
         'driverArrived', 'acceptedAt', 'offeredToDriverId', 'offeredToDriverName', 'offerSentAt',
         'offerDistanceKm', 'candidateDriverIds', 'scheduledDriverReserved', 'scheduledReservedAt',
-        'price', 'priceNum', 'negotiatedPrice', 'negotiatedBy',
     ];
     for (const key of allowed) {
         if (Object.prototype.hasOwnProperty.call(patch, key)) next[key] = patch[key];
+    }
+    // El precio lo calcula el viaje guardado. price / priceNum del cliente se ignoran.
+    const agreed = resolveDriverAcceptPrice(trip, actor.uid, now);
+    if (negotiationAllowed(trip)) {
+        const suggested = Number(trip.suggestedPriceNum || trip.originalPriceNum || 0);
+        if (suggested > 0 && !priceWithinOfferRange(suggested, agreed.priceNum)) {
+            throw fail(400, 'invalid-argument', 'El precio acordado está fuera del rango permitido.');
+        }
+    }
+    next.priceNum = agreed.priceNum;
+    if (agreed.priceNum > 0) next.price = `L. ${agreed.priceNum}`;
+    if (agreed.source === 'published') {
+        next.negotiatedPrice = null;
+        next.negotiatedBy = null;
+    } else {
+        next.negotiatedPrice = agreed.priceNum;
+        next.negotiatedBy = 'agreed';
     }
     next.driverId = actor.uid;
     next.status = patch.status === 'scheduled' ? 'scheduled' : 'accepted';
