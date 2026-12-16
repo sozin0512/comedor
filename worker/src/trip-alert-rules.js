@@ -236,11 +236,14 @@ function collectDriverVehicleTypes(userData, loc) {
 }
 
 function isDriverForTripPush(userData, loc) {
-    const role = String(userData?.role || '').toLowerCase();
-    if (role === 'driver') return true;
-    if (loc && (loc.vehicleType || loc.online === true || loc.lat != null || loc.serviceZoneId)) return true;
-    if (userData?.activeVehicleId) return true;
-    if (userData?.vehicleType || userData?.driverStatus) return true;
+    const role = String(userData?.role || loc?.role || '').toLowerCase();
+    // Zona u online no alcanzan: un cliente o un supervisor con ciudad guardada no es conductor.
+    if (['client', 'passenger', 'user', 'customer', 'supervisor', 'admin', 'merchant', 'staff', 'business', 'guest'].includes(role)) {
+        return false;
+    }
+    if (role === 'driver' || role === 'conductor') return true;
+    // Rol vacío en filas viejas: hace falta vehículo, no solo la zona.
+    if (loc?.vehicleType || userData?.vehicleType || userData?.driverStatus || userData?.activeVehicleId) return true;
     if (Array.isArray(userData?.vehicles) && userData.vehicles.length) return true;
     return false;
 }

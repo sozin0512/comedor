@@ -9,10 +9,15 @@ import { buildPushMessage } from './fcm.js';
 
 const CLAIM_STALE_MS = 90 * 1000;
 const OUTBOX_MAX_AGE_MS = 20 * 60 * 1000;
+const SEND_MAX_AGE_MS = 10 * 60 * 1000;
+const ALERT_LOG_KEEP_MS = 14 * 24 * 60 * 60 * 1000;
 
-function asTrip(raw, tripId) {
-    const trip = raw && typeof raw === 'object' ? { ...raw } : null;
-    if (!trip) return null;
+export function asTrip(raw, tripId) {
+    let value = raw;
+    for (let i = 0; i < 3 && typeof value === 'string'; i += 1) {
+        try { value = JSON.parse(value); } catch (_) { return null; }
+    }
+    const trip = value && typeof value === 'object' ? { ...value } : null;
     if (!trip.status) trip.status = 'pending';
     if (!trip.createdAt) trip.createdAt = Date.now();
     trip.id = tripId;
@@ -75,7 +80,58 @@ export function createPushAlerts({ db, sendBatch, log = () => {}, now = () => Da
             tries: existing.tries,
             claim_at: patch.claim_at != null ? patch.claim_at : existing.claim_at,
             last_error: patch.last_error || '',
+            // El payload ya está guardado. Volver a escribirlo lo codifica dos veces.
+            keepPayload: true,
         });
+    }
+
+    async function tripStillOpen(tripId) {
+        if (typeof db.getTripRow !== 'function') return true;
+        try {
+            const row = await db.getTripRow(tripId);
+            if (!row) return true;
+            return String(row.status || '') === 'pending' && !String(row.driver_id || '').trim();
+        } catch (_) {
+            return true;
+        }
+    }
+
+    function logRows(kind, refId, jobs, results) {
+        const byId = new Map((results || []).map((r) => [r.driverId, r]));
+        const rows = [];
+        for (const job of jobs || []) {
+            const result = byId.get(job.driverId) || {};
+            const invalid = new Set(result.invalid || []);
+            const tokens = job.tokens || [];
+            if (!tokens.length) {
+                rows.push({ ref_id: refId, kind, uid: job.driverId, token_suffix: '', ok: 0, error: 'no-token', created_at: now() });
+                continue;
+            }
+            tokens.forEach((token) => {
+                const bad = invalid.has(token);
+                const ok = !bad && Number(result.sent) > 0;
+                rows.push({
+                    ref_id: refId,
+                    kind,
+                    uid: job.driverId,
+                    token_suffix: String(token).slice(-12),
+                    ok: ok ? 1 : 0,
+                    error: bad ? 'invalid-token' : (ok ? '' : 'failed'),
+                    created_at: now(),
+                });
+            });
+        }
+        return rows;
+    }
+
+    async function recordSend(kind, refId, jobs, results) {
+        const invalid = [...new Set((results || []).flatMap((r) => r.invalid || []))];
+        if (invalid.length && typeof db.deleteTokens === 'function') {
+            await db.deleteTokens(invalid).catch(() => {});
+        }
+        if (typeof db.insertAlertLogs === 'function') {
+            await db.insertAlertLogs(logRows(kind, refId, jobs, results)).catch(() => {});
+        }
     }
 
     async function jobsFor(ids, drivers, buildJob) {
@@ -90,6 +146,11 @@ export function createPushAlerts({ db, sendBatch, log = () => {}, now = () => Da
     async function notifyTrip(tripId, rawTrip) {
         const trip = asTrip(rawTrip, tripId);
         if (!trip) return { skipped: 'no-trip' };
+        const existing = await db.getOutbox('trip', tripId);
+        if (existing && !existing.done && now() - Number(existing.created_at) > SEND_MAX_AGE_MS) {
+            await finish('trip', tripId, { done: 1 });
+            return { skipped: 'too-old', tripId };
+        }
         const gate = await claim('trip', tripId, trip);
         if (gate.skip) return { skipped: gate.skip, tripId };
         try {
@@ -102,6 +163,10 @@ export function createPushAlerts({ db, sendBatch, log = () => {}, now = () => Da
                 await finish('trip', tripId, { done: 0, claim_at: 0 });
                 return { skipped: 'vip-wait', tripId, waitMs: plan.waitMs };
             }
+            if (!(await tripStillOpen(tripId))) {
+                await finish('trip', tripId, { done: 1 });
+                return { skipped: 'trip-closed', tripId };
+            }
             const drivers = driversFromDeviceRows(await db.listDevices(), now());
             if (plan.mode === 'offered') {
                 const copy = buildTripOfferCopy(trip);
@@ -110,8 +175,10 @@ export function createPushAlerts({ db, sendBatch, log = () => {}, now = () => Da
                     body: copy.body,
                     data: pushDataFor(tripId, trip, plan.driverId, copy.storeTrip),
                 }));
-                const [sent] = await sendBatch([job]);
+                const results = await sendBatch([job]);
+                await recordSend('trip', tripId, [job], results);
                 await finish('trip', tripId, { done: 1 });
+                const sent = results[0];
                 const summary = { tripId, offered: plan.driverId, pushed: sent?.sent > 0 ? 1 : 0 };
                 log('notifyOffered', JSON.stringify(summary));
                 return summary;
@@ -125,6 +192,7 @@ export function createPushAlerts({ db, sendBatch, log = () => {}, now = () => Da
                 data: pushDataFor(tripId, trip, id, copy.storeTrip),
             }));
             const results = await sendBatch(jobs);
+            await recordSend('trip', tripId, jobs, results);
             const pushed = results.filter((r) => r.sent > 0).length;
             await finish('trip', tripId, { done: 1 });
             const summary = { tripId, city: cityList.length, nearby: nearbyList.length, pushed, noToken: results.filter((r) => !r.tokens).length };
@@ -150,7 +218,9 @@ export function createPushAlerts({ db, sendBatch, log = () => {}, now = () => Da
             const drivers = driversFromDeviceRows(await db.listDevices(), now());
             const copy = storeOrderCopy(orderId, order);
             const [job] = await jobsFor([ownerId], drivers, () => copy);
-            const [sent] = await sendBatch([job]);
+            const results = await sendBatch([job]);
+            await recordSend('order', orderId, [job], results);
+            const sent = results[0];
             await finish('order', orderId, { done: 1 });
             const summary = { orderId, ownerId, pushed: sent?.sent > 0 ? 1 : 0 };
             log('notifyOrder', JSON.stringify(summary));
@@ -164,6 +234,9 @@ export function createPushAlerts({ db, sendBatch, log = () => {}, now = () => Da
     }
 
     async function sweep() {
+        if (typeof db.pruneAlertLog === 'function') {
+            await db.pruneAlertLog(now() - ALERT_LOG_KEEP_MS).catch(() => {});
+        }
         const pending = await db.pendingOutbox(now(), OUTBOX_MAX_AGE_MS);
         const out = [];
         for (const row of pending) {

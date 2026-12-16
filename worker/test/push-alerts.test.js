@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHandler } from '../src/handler.js';
 import { createMemoryPushDb, deviceFromBody, driversFromDeviceRows, statusFromBody } from '../src/push-directory.js';
-import { createPushAlerts, sampleTripPushMessage } from '../src/push-alerts.js';
+import { asTrip, createPushAlerts, sampleTripPushMessage } from '../src/push-alerts.js';
+import { invalidFcmTokenCode, sendToTokens } from '../src/fcm.js';
 
 const now = Date.now();
 const TOKEN = 'tok-android-comayagua-abcdefghijklmnopqrstuvwxyz';
@@ -132,4 +133,157 @@ test('registrar y avisar no consulta el rol en Firestore', async () => {
     assert.equal(tripRes.status, 200);
     assert.equal(sent.length, 1);
     assert.equal(roleReads, 0);
+});
+
+function alertsWith(db, sent, clock = () => now) {
+    return createPushAlerts({
+        db,
+        now: clock,
+        sendBatch: async (jobs) => {
+            sent.push(...jobs);
+            return jobs.map((j) => ({ driverId: j.driverId, sent: j.tokens.length ? 1 : 0, tokens: j.tokens.length, invalid: [] }));
+        },
+    });
+}
+
+test('viaje auto espera el turno VIP y después avisa solo a conductores', async () => {
+    let clock = now;
+    const db = createMemoryPushDb();
+    await db.upsertDevice(deviceFromBody('carro', {
+        token: `${TOKEN}-carro`, platform: 'android', role: 'driver', online: false,
+        zoneId: 'tegucigalpa', vehicleType: 'auto', approvalStatus: 'approved',
+    }, now));
+    await db.upsertDevice(deviceFromBody('viejo', {
+        token: `${TOKEN}-viejo`, platform: 'android', role: '', online: true,
+        zoneId: 'tegucigalpa', vehicleType: 'auto', approvalStatus: 'approved',
+    }, now));
+    await db.upsertDevice(deviceFromBody('cliente', {
+        token: `${TOKEN}-cliente`, platform: 'android', role: 'client', online: true,
+        zoneId: 'tegucigalpa', vehicleType: '', approvalStatus: 'approved',
+    }, now));
+    await db.upsertDevice(deviceFromBody('jefe', {
+        token: `${TOKEN}-jefe`, platform: 'android', role: 'supervisor', online: true,
+        zoneId: 'tegucigalpa', approvalStatus: 'approved',
+    }, now));
+    const sent = [];
+    const alerts = alertsWith(db, sent, () => clock);
+    const trip = {
+        status: 'pending', serviceType: 'auto', serviceZoneId: 'tegucigalpa',
+        origin: 'Boulevard Morazán', price: 'L 120', createdAt: clock - 1000,
+    };
+    const waiting = await alerts.notifyTrip('auto1', trip);
+    assert.equal(waiting.skipped, 'vip-wait');
+    assert.equal(sent.length, 0);
+    const raw = await db.rawOutboxPayload('trip', 'auto1');
+    assert.equal(typeof raw, 'string');
+    assert.equal(typeof JSON.parse(raw), 'object');
+    const stored = await db.getOutbox('trip', 'auto1');
+    assert.equal(stored.payload.serviceType, 'auto');
+    clock += 20_000;
+    const sentAlert = await alerts.notifyTrip('auto1', stored.payload);
+    assert.equal(sentAlert.pushed, 2);
+    assert.deepEqual(sent.map((j) => j.driverId).sort(), ['carro', 'viejo']);
+    const logs = await db.listAlertLogs();
+    assert.equal(logs.filter((row) => row.ok === 1 && row.kind === 'trip').length, 2);
+    assert.ok(logs.every((row) => row.token_suffix && row.token_suffix.length <= 12));
+});
+
+test('un payload doblemente codificado y uno viejo no se pierden ni se mandan tarde', async () => {
+    const db = createMemoryPushDb();
+    await seed(db);
+    const sent = [];
+    const alerts = alertsWith(db, sent);
+    const trip = {
+        status: 'pending', serviceType: 'auto', serviceZoneId: 'tegucigalpa',
+        origin: 'Centro', price: 'L 90', createdAt: now - 30_000,
+    };
+    assert.equal(asTrip(JSON.stringify(JSON.stringify(trip)), 'doble').serviceType, 'auto');
+    await db.saveOutbox({
+        kind: 'trip', id: 'doble', payload: JSON.stringify(trip),
+        created_at: now - 30_000, done: 0, tries: 1, claim_at: 0, last_error: '',
+    });
+    const raw = await db.rawOutboxPayload('trip', 'doble');
+    assert.equal(typeof JSON.parse(raw), 'string');
+    const recovered = await alerts.notifyTrip('doble', (await db.getOutbox('trip', 'doble')).payload);
+    assert.equal(recovered.skipped, undefined);
+    assert.equal(typeof recovered.city, 'number');
+    assert.equal((await db.getOutbox('trip', 'doble')).done, 1);
+
+    const late = await db.saveOutbox({
+        kind: 'trip', id: 'viejo', payload: trip,
+        created_at: now - 11 * 60 * 1000, done: 0, tries: 1, claim_at: 0, last_error: '',
+    });
+    void late;
+    const before = sent.length;
+    const skipped = await alerts.notifyTrip('viejo', trip);
+    assert.equal(skipped.skipped, 'too-old');
+    assert.equal(sent.length, before);
+    assert.equal((await db.getOutbox('trip', 'viejo')).done, 1);
+});
+
+test('no avisa un viaje auto que ya fue tomado', async () => {
+    const db = createMemoryPushDb();
+    await seed(db);
+    const sent = [];
+    const alerts = alertsWith(db, sent);
+    await db.putTrip({ id: 'tomado', status: 'accepted', driver_id: 'city' });
+    const result = await alerts.notifyTrip('tomado', {
+        status: 'pending', serviceType: 'auto', serviceZoneId: 'tegucigalpa',
+        origin: 'Centro', price: 'L 90', createdAt: now - 30_000,
+    });
+    assert.equal(result.skipped, 'trip-closed');
+    assert.equal(sent.length, 0);
+    assert.equal((await db.getOutbox('trip', 'tomado')).done, 1);
+});
+
+test('borra el token que FCM marca inválido y poda el registro a 14 días', async () => {
+    const db = createMemoryPushDb();
+    await seed(db);
+    const alerts = createPushAlerts({
+        db,
+        now: () => now,
+        sendBatch: async (jobs) => jobs.map((j) => ({
+            driverId: j.driverId, sent: 0, tokens: j.tokens.length, invalid: j.tokens,
+        })),
+    });
+    await alerts.notifyTrip('moto-malo', {
+        status: 'pending', serviceType: 'moto', serviceZoneId: 'tegucigalpa',
+        origin: 'Centro', price: 'L 40', createdAt: now - 1000,
+    });
+    const left = await db.listDevices();
+    assert.equal(left.some((row) => row.uid === 'city'), false);
+    const logs = await db.listAlertLogs();
+    assert.equal(logs[0].ok, 0);
+    assert.equal(logs[0].error, 'invalid-token');
+    await db.insertAlertLogs([{
+        ref_id: 'viejo', kind: 'trip', uid: 'city', token_suffix: 'abcdef', ok: 1, error: '',
+        created_at: now - 15 * 24 * 60 * 60 * 1000,
+    }]);
+    await alerts.sweep();
+    const kept = await db.listAlertLogs();
+    assert.equal(kept.some((row) => row.ref_id === 'viejo'), false);
+    assert.equal(kept.some((row) => row.ref_id === 'moto-malo'), true);
+});
+
+test('INVALID_ARGUMENT solo borra el token cuando el error habla del token', async () => {
+    assert.equal(invalidFcmTokenCode('UNREGISTERED', ''), 'UNREGISTERED');
+    assert.equal(invalidFcmTokenCode('NOT_FOUND', ''), 'NOT_FOUND');
+    assert.equal(invalidFcmTokenCode('INVALID_ARGUMENT', 'The registration token is not a valid FCM registration token'), 'INVALID_ARGUMENT');
+    assert.equal(invalidFcmTokenCode('INVALID_ARGUMENT', 'Request contains an invalid argument.'), '');
+    const bad = await sendToTokens({
+        projectId: 'p',
+        getToken: async () => 'ya',
+        fetchImpl: async () => ({
+            ok: false,
+            status: 400,
+            json: async () => ({
+                error: {
+                    status: 'INVALID_ARGUMENT',
+                    message: 'The registration token is not a valid FCM registration token',
+                    details: [{ errorCode: 'INVALID_ARGUMENT' }],
+                },
+            }),
+        }),
+    }, { data: { type: 'trip_offer' } }, ['tok-invalido-abcdefghijklmnopqrstuvwxyz']);
+    assert.deepEqual(bad.invalid, ['tok-invalido-abcdefghijklmnopqrstuvwxyz']);
 });
