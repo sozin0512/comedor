@@ -3,7 +3,7 @@ import { canReadTrip } from './trip-logic.js';
 const RESERVED = new Set(['notify-new', 'notify-event']);
 
 export function matchTripRoute(path) {
-    const m = /^\/v1\/trips(?:\/([^/]+))?(?:\/(accept|cancel|status|ws|bid|counter|take))?$/.exec(String(path || ''));
+    const m = /^\/v1\/trips(?:\/([^/]+))?(?:\/(accept|cancel|status|ws|bid|counter|take|view))?$/.exec(String(path || ''));
     if (!m) return null;
     if (m[1] && RESERVED.has(m[1])) return null;
     return { id: m[1] || '', action: m[2] || '' };
@@ -97,6 +97,11 @@ export function createTripHttp({ store, verifyIdToken, room, notifyUser }) {
             if (request.method === 'POST' && route.action === 'cancel') {
                 const body = await request.json().catch(() => ({}));
                 const trip = await store.cancel(route.id, actor, body.trip || null);
+                return json(cors, 200, { ok: true, trip });
+            }
+            if (request.method === 'POST' && route.action === 'view') {
+                const body = await request.json().catch(() => ({}));
+                const trip = await store.view(route.id, actor, body);
                 return json(cors, 200, { ok: true, trip });
             }
             if (request.method === 'POST' && (route.action === 'bid' || route.action === 'counter' || route.action === 'take')) {

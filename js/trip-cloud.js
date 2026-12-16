@@ -258,6 +258,11 @@ export function createTripCloud({ config, getToken, fetchImpl, storage, WebSocke
                 return data.trip;
             });
         },
+        view(id, fields) {
+            return request(`/v1/trips/${encodeURIComponent(id)}/view`, {
+                body: plainTripValue(fields || {}),
+            }).then((data) => data.trip);
+        },
         applyPatch(id, patch) {
             return request(`/v1/trips/${encodeURIComponent(id)}/status`, {
                 body: { patch: plainTripValue(patch) },
