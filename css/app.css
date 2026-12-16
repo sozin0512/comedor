@@ -18068,6 +18068,12 @@
             background: #fff;
         }
 
+        .fare-offer-stepper { margin: 0.35rem 0 0.55rem; text-align: center; }
+        .fare-offer-suggest, .fare-offer-hint { margin: 0.2rem 0; font-size: 0.72rem; font-weight: 700; color: #475569; }
+        .fare-offer-row { display: flex; align-items: center; justify-content: center; gap: 0.6rem; margin: 0.35rem 0; }
+        .fare-offer-step { width: 2.6rem; height: 2.6rem; border-radius: 999px; border: 1px solid #cbd5e1; background: #fff; font-size: 1.3rem; font-weight: 900; }
+        .fare-offer-value { min-width: 5.5rem; font-size: 1.35rem; font-weight: 900; color: #0f172a; }
+
         .client-trip-cancel-btn {
             margin-top: 0.55rem;
             min-height: 2.65rem;

@@ -1,4 +1,4 @@
-import { acceptTrip, applyTripPatch, cancelTrip, createTripRecord, fail, newTripId } from './trip-logic.js';
+import { acceptTrip, applyTripPatch, cancelTrip, createTripRecord, fail, newTripId, placeDriverBid, placePassengerCounter, takeDriverBid } from './trip-logic.js';
 
 function rowTrip(row) {
     if (!row?.payload) return null;
@@ -135,6 +135,24 @@ export function createTripStore(d1, opts = {}) {
                 return insert(trip);
             }
             const next = cancelTrip(prev, actor, now());
+            return save(prev, next);
+        },
+
+        async bid(id, actor, fields) {
+            const prev = await this.get(id);
+            const next = placeDriverBid(prev, actor, fields, now());
+            return save(prev, next);
+        },
+
+        async counter(id, actor, driverId, price) {
+            const prev = await this.get(id);
+            const next = placePassengerCounter(prev, actor, driverId, price, now());
+            return save(prev, next);
+        },
+
+        async take(id, actor, driverId) {
+            const prev = await this.get(id);
+            const next = takeDriverBid(prev, actor, driverId, now());
             return save(prev, next);
         },
 

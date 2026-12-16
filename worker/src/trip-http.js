@@ -3,7 +3,7 @@ import { canReadTrip } from './trip-logic.js';
 const RESERVED = new Set(['notify-new', 'notify-event']);
 
 export function matchTripRoute(path) {
-    const m = /^\/v1\/trips(?:\/([^/]+))?(?:\/(accept|cancel|status|ws))?$/.exec(String(path || ''));
+    const m = /^\/v1\/trips(?:\/([^/]+))?(?:\/(accept|cancel|status|ws|bid|counter|take))?$/.exec(String(path || ''));
     if (!m) return null;
     if (m[1] && RESERVED.has(m[1])) return null;
     return { id: m[1] || '', action: m[2] || '' };
@@ -44,7 +44,7 @@ async function actorOf(request, verifyIdToken) {
     }
 }
 
-export function createTripHttp({ store, verifyIdToken, room }) {
+export function createTripHttp({ store, verifyIdToken, room, notifyUser }) {
     return async function tripRequest(request, cors, path) {
         const route = matchTripRoute(path);
         if (!route) return json(cors, 404, { error: 'not-found', message: 'No existe.' });
@@ -97,6 +97,30 @@ export function createTripHttp({ store, verifyIdToken, room }) {
             if (request.method === 'POST' && route.action === 'cancel') {
                 const body = await request.json().catch(() => ({}));
                 const trip = await store.cancel(route.id, actor, body.trip || null);
+                return json(cors, 200, { ok: true, trip });
+            }
+            if (request.method === 'POST' && (route.action === 'bid' || route.action === 'counter' || route.action === 'take')) {
+                const body = await request.json().catch(() => ({}));
+                let trip;
+                if (route.action === 'bid') trip = await store.bid(route.id, actor, body);
+                else if (route.action === 'counter') trip = await store.counter(route.id, actor, body.driverId, body.price);
+                else trip = await store.take(route.id, actor, body.driverId);
+                const notify = notifyUser;
+                if (typeof notify === 'function') {
+                    const other = route.action === 'bid' ? trip.clientId : (body.driverId || trip.driverId);
+                    const title = route.action === 'bid' ? 'Nueva oferta' : (route.action === 'counter' ? 'Contraoferta' : 'Precio acordado');
+                    const price = route.action === 'take' ? trip.priceNum : body.price;
+                    notify(other, {
+                        title,
+                        body: `L. ${price || trip.priceNum || ''}`.trim(),
+                        data: {
+                            type: route.action === 'bid' ? 'driver_bid' : (route.action === 'counter' ? 'passenger_counter' : 'trip_accepted'),
+                            tripId: route.id,
+                            openPassenger: route.action === 'bid' ? 'true' : '',
+                            openDriver: route.action === 'counter' ? 'true' : '',
+                        },
+                    }).catch(() => {});
+                }
                 return json(cors, 200, { ok: true, trip });
             }
             if (request.method === 'POST' && route.action === 'status') {

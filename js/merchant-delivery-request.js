@@ -255,7 +255,7 @@ export function buildMerchantDeliveryTrip({ store, uid, form, estimate, zone = n
         createdAt: serverTs,
         chat: [], viewedBy: {}, declinedDriverIds: [],
         offeredToDriverId: null, preferredDriverId: null,
-        negotiationEnabled: false,
+        negotiationEnabled: true,
         merchantName: name,
     };
 }

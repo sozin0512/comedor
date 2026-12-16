@@ -235,6 +235,21 @@ export function createTripCloud({ config, getToken, fetchImpl, storage, WebSocke
                 return data.trip;
             });
         },
+        bid(id, fields) {
+            return request(`/v1/trips/${encodeURIComponent(id)}/bid`, {
+                body: plainTripValue(fields || {}),
+            }).then((data) => data.trip);
+        },
+        counter(id, driverId, price) {
+            return request(`/v1/trips/${encodeURIComponent(id)}/counter`, {
+                body: { driverId, price },
+            }).then((data) => data.trip);
+        },
+        take(id, driverId) {
+            return request(`/v1/trips/${encodeURIComponent(id)}/take`, {
+                body: { driverId },
+            }).then((data) => data.trip);
+        },
         cancel(id, trip) {
             return request(`/v1/trips/${encodeURIComponent(id)}/cancel`, {
                 body: { trip: plainTripValue(trip || {}) },
