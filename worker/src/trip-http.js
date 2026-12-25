@@ -44,7 +44,7 @@ async function actorOf(request, verifyIdToken) {
     }
 }
 
-export function createTripHttp({ store, verifyIdToken, room, notifyUser, notifyStaff, staffOf }) {
+export function createTripHttp({ store, verifyIdToken, room, notifyUser, notifyStaff, notifyPriceBoost, staffOf }) {
     return async function tripRequest(request, cors, path) {
         const route = matchTripRoute(path);
         if (!route) return json(cors, 404, { error: 'not-found', message: 'No existe.' });
@@ -143,7 +143,15 @@ export function createTripHttp({ store, verifyIdToken, room, notifyUser, notifyS
             }
             if (request.method === 'POST' && route.action === 'status') {
                 const body = await request.json().catch(() => ({}));
+                const before = await store.get(route.id);
                 const trip = await store.patch(route.id, actor, body.patch || body);
+                const boosted = trip?.status === 'pending' && !trip.driverId
+                    && Number(trip.priceNum) > Number(before?.priceNum);
+                if (boosted && typeof notifyPriceBoost === 'function') {
+                    await notifyPriceBoost(trip, before).catch((err) => {
+                        console.error('[trip-boost]', trip.id, err?.message || err);
+                    });
+                }
                 return json(cors, 200, { ok: true, trip });
             }
             return json(cors, 405, { error: 'method', message: 'Método no permitido.' });

@@ -208,6 +208,19 @@ export function createRuntime(env) {
                 });
                 return alerts.notifyStaffNewTrip(tripId, trip);
             },
+            notifyPriceBoost: async (trip, before) => {
+                const directory = d1Alerts(env);
+                if (!directory) return { skipped: 'no-db' };
+                const { config, getToken } = pushDeps(env);
+                const sendBatch = env.PUSH && typeof env.PUSH.sendJobs === 'function'
+                    ? (jobs) => env.PUSH.sendJobs(jobs)
+                    : (jobs) => sendJobs({ projectId: config.projectId, getToken }, jobs);
+                return createPushAlerts({
+                    db: createD1PushDb(env.PUSH_DB),
+                    sendBatch,
+                    log: (...a) => console.log('[trip-boost]', ...a),
+                }).notifyPriceBoost(trip, before);
+            },
             notifyUser: async (uid, job) => {
                 if (!uid || !job) return;
                 const rows = await createD1PushDb(env.PUSH_DB).listDevices();
