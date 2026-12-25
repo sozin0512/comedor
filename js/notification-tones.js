@@ -1092,7 +1092,7 @@ export function resolveToneEventFromPush(data = {}) {
     if (type === 'ride_demand_alert' || tag.startsWith('ride-demand-')) return 'ride_demand';
     if (type === 'new_trip_staff' || tag.startsWith('staff-trip-')) return 'staff_trip';
     if (type === 'trip_offer' || tag.startsWith('trip-offer-')) return 'driver_offer';
-    if (type === 'trip_price_boost' || tag.startsWith('trip-price-boost-')) return 'trip_price_boost';
+    if (type === 'trip_price_boost' || tag.startsWith('trip-price-boost-') || tag.startsWith('trip-boost-')) return 'driver_offer';
     if (type === 'passenger_counter' || tag.startsWith('passenger-counter-')) return 'passenger_counter';
     if (type === 'driver_bid' || tag.startsWith('driver-bid-')) return 'passenger_offer';
     if (type === 'staff_created_trip' || tag.startsWith('staff-created-')) return 'passenger_waiting';

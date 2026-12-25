@@ -143,6 +143,69 @@ export function createPushAlerts({ db, sendBatch, log = () => {}, now = () => Da
         });
     }
 
+    function boostRecipients(trip, drivers) {
+        const { cityList, nearbyList } = pickRecipients(trip, drivers);
+        const ids = new Set([...cityList, ...nearbyList]);
+        Object.keys(trip.viewedBy || {}).forEach((id) => { if (id) ids.add(String(id)); });
+        Object.keys(trip.driverBids || {}).forEach((id) => { if (id) ids.add(String(id)); });
+        return [...ids].slice(0, 400);
+    }
+
+    function moneyLabel(value) {
+        const n = Number(value);
+        if (!Number.isFinite(n) || n <= 0) return '';
+        return `L. ${n.toFixed(n % 1 === 0 ? 0 : 2)}`;
+    }
+
+    async function notifyPriceBoost(rawTrip, rawBefore) {
+        const trip = asTrip(rawTrip, rawTrip?.id);
+        if (!trip?.id) return { skipped: 'no-trip' };
+        if (trip.status !== 'pending' || trip.driverId) return { skipped: 'trip-closed', tripId: trip.id };
+        const boostCount = Number(trip.priceBoostCount) || 0;
+        const refId = `${trip.id}:${boostCount || trip.priceNum}`;
+        const gate = await claim('trip_price_boost', refId, trip);
+        if (gate.skip) return { skipped: gate.skip, tripId: trip.id, boostCount };
+        try {
+            if (!(await tripStillOpen(trip.id))) {
+                await finish('trip_price_boost', refId, { done: 1 });
+                return { skipped: 'trip-closed', tripId: trip.id };
+            }
+            const before = rawBefore && typeof rawBefore === 'object' ? rawBefore : {};
+            const priceLabel = trip.price || moneyLabel(trip.priceNum) || 'Más tarifa';
+            const fromLabel = before.price || moneyLabel(before.priceNum || trip.previousPriceNum);
+            const originShort = String(trip.origin || '').slice(0, 42);
+            const title = '🔥 Cliente subió el precio';
+            const body = `${fromLabel ? `${fromLabel} → ` : ''}${priceLabel}${originShort ? ` · ${originShort}` : ''}. ¡Entrá ya!`;
+            const drivers = driversFromDeviceRows(await db.listDevices(), now());
+            const ids = boostRecipients(trip, drivers);
+            const jobs = await jobsFor(ids, drivers, () => ({
+                title,
+                body,
+                data: {
+                    type: 'trip_price_boost',
+                    tripId: String(trip.id),
+                    serviceType: String(trip.serviceType || ''),
+                    price: String(priceLabel),
+                    boostCount: String(boostCount),
+                    tag: `trip-boost-${trip.id}-${boostCount}`,
+                    superVibrate: 'true',
+                    url: 'https://honduraite.com/',
+                    openDriver: 'true',
+                    toneEvent: 'driver_offer',
+                },
+            }));
+            const results = await sendBatch(jobs);
+            await recordSend('trip_price_boost', refId, jobs, results);
+            const pushed = results.filter((r) => r.sent > 0).length;
+            await finish('trip_price_boost', refId, { done: 1 });
+            return { tripId: trip.id, boostCount, pushed, recipients: ids.length };
+        } catch (err) {
+            const msg = String(err?.message || err).slice(0, 200);
+            await finish('trip_price_boost', refId, { done: 0, claim_at: 0, last_error: msg }).catch(() => {});
+            throw err;
+        }
+    }
+
     async function notifyTrip(tripId, rawTrip) {
         const trip = asTrip(rawTrip, tripId);
         if (!trip) return { skipped: 'no-trip' };
@@ -251,7 +314,7 @@ export function createPushAlerts({ db, sendBatch, log = () => {}, now = () => Da
         return out;
     }
 
-    return { notifyTrip, notifyOrder, sweep, storeOrderCopy };
+    return { notifyTrip, notifyPriceBoost, notifyOrder, sweep, storeOrderCopy };
 }
 
 /** Ejemplo del mensaje que sale a FCM. Lo usa la prueba y el informe. */

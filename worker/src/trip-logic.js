@@ -150,6 +150,21 @@ export function applyTripPatch(trip, actor, patch, now) {
         if (/^driverLive/.test(key)) continue;
         next[key] = value;
     }
+    if (src.priceNum != null && Number(src.priceNum) !== Number(trip.priceNum)) {
+        const nextPrice = Math.round(Number(src.priceNum) * 100) / 100;
+        const prevPrice = Math.round(Number(trip.priceNum) * 100) / 100;
+        if (!isClient || trip.status !== 'pending' || trip.driverId) {
+            throw fail(403, 'permission-denied', 'Solo el pasajero puede subir el precio de una solicitud pendiente.');
+        }
+        if (!(nextPrice > prevPrice)) {
+            throw fail(409, 'failed-precondition', 'El nuevo precio tiene que ser mayor.');
+        }
+        next.priceNum = nextPrice;
+        next.previousPriceNum = prevPrice;
+        next.priceBoostCount = (Number(trip.priceBoostCount) || 0) + 1;
+        next.priceBoostedAt = now;
+        if (!src.price) next.price = `L. ${nextPrice}`;
+    }
     if (src.status && src.status !== trip.status) {
         if (src.status === 'cancelled') return cancelTrip(trip, actor, now);
         if (!isDriver || !DRIVER_STATUS.has(src.status)) {

@@ -1266,7 +1266,8 @@ export function isStalePushTripType(data = {}) {
     if (STALE_PUSH_TRIP_TYPES.has(type)) return true;
     const tag = String(data.tag || '');
     return tag.startsWith('trip-offer-') || tag.startsWith('ride-demand-')
-        || tag.startsWith('freight-alert-') || tag.startsWith('trip-price-boost-');
+        || tag.startsWith('freight-alert-') || tag.startsWith('trip-price-boost-')
+        || tag.startsWith('trip-boost-');
 }
 export function pushTripAvailability(trip, uid = '') {
     if (!trip) return { available: false, reason: 'missing' };
@@ -1351,6 +1352,8 @@ function handleNotificationNavigation(data = {}) {
         || tag.startsWith('staff-trip-')
         || tag.startsWith('passenger-counter-')
         || tag.startsWith('trip-price-boost-')
+        || tag.startsWith('trip-boost-')
+        || tag.startsWith('trip-boost-')
         || tag.startsWith('push-test-');
     const isPassengerTrip = type === 'driver_bid'
         || type === 'trip_accepted'
