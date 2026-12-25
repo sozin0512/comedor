@@ -66,6 +66,11 @@ export function createTripStore(d1, opts = {}) {
         const changes = Number(res?.meta?.changes ?? 0);
         if (!changes) throw fail(409, 'aborted', 'Otro cambio llegó primero. Intenta de nuevo.');
         await broadcast(next);
+        if (opts.balances && prev?.status !== 'completed' && next.status === 'completed' && next.driverId) {
+            await opts.balances.chargeTrip(next, next.updatedAt || now()).catch((err) => {
+                console.error('[balance] comisión', next.id, err?.message || err);
+            });
+        }
         return next;
     }
 
