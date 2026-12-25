@@ -183,21 +183,36 @@ export function registeredCardFlags(counts, { known = true } = {}) {
 }
 
 /**
- * Gris si no hay conductor aprobado en la ciudad.
- * En línea es una señal de más para Moto, Confort, Familiar y Premium.
+ * Gris solo si la ciudad bloquea el servicio o no hay ningún conductor
+ * aprobado registrado de esa categoría. Estar fuera de línea no apaga la tarjeta:
+ * el aviso le llega igual.
  */
 export function rideCardIsOff(id, {
     registeredFlags = null,
     registeredKnown = false,
-    onlineFlags = null,
-    onlineKnown = false,
     cityBlocked = false
 } = {}) {
     if (cityBlocked) return true;
     if (registeredKnown && registeredFlags && registeredFlags[id] === false) return true;
-    const onlineExtra = id === 'moto' || id === 'confort' || id === 'familiar' || id === 'vip';
-    if (onlineExtra && onlineKnown && onlineFlags && onlineFlags[id] === false) return true;
     return false;
+}
+
+/**
+ * Si D1 todavía no tiene la categoría de los carros, Confort, Familiar y Premium
+ * siguen elegibles. Un conteo vacío o fallido no apaga ninguna tarjeta.
+ */
+export function supplyCardFlags(counts, { known = true, categorizedCarDrivers = null } = {}) {
+    if (!known || !counts) return null;
+    const flags = registeredCardFlags(counts, { known: true });
+    if (!flags) return null;
+    const car = Number(counts.car) > 0;
+    const categorized = categorizedCarDrivers == null ? null : Number(categorizedCarDrivers);
+    if (car && categorized === 0) {
+        flags.confort = true;
+        flags.familiar = true;
+        flags.vip = true;
+    }
+    return flags;
 }
 
 export function firstSelectableCard(ids, isOff) {

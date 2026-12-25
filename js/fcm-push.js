@@ -890,6 +890,7 @@ function publishPushDirectory(token, platform) {
         cityId: profile.cityId || profile.serviceZoneId || '',
         vehicleType: profile.vehicleType || '',
         vehicleTypes: vehicles,
+        suggestedCategory: profile.suggestedCategory || profile.vehicle?.suggestedCategory || '',
         approvalStatus: profile.approvalStatus || '',
         accountRestricted: !!profile.accountRestricted,
         lat: loc.lat ?? null,

@@ -41,6 +41,7 @@ export function deviceFromBody(uid, body = {}, now = Date.now()) {
         loc_updated_at: coords ? now : 0,
         has_loc: !!coords,
         display_name: clip(body.name || body.displayName || body.display_name, 80),
+        suggested_category: clip(body.suggestedCategory || body.suggested_category, 24).toLowerCase(),
         store_id: clip(body.storeId || body.store_id, 128),
         updated_at: now,
     };
@@ -58,6 +59,9 @@ export function statusFromBody(body = {}, now = Date.now()) {
     if (body.storeId || body.store_id) patch.store_id = clip(body.storeId || body.store_id, 128);
     if (body.name || body.displayName || body.display_name) {
         patch.display_name = clip(body.name || body.displayName || body.display_name, 80);
+    }
+    if (body.suggestedCategory != null || body.suggested_category != null) {
+        patch.suggested_category = clip(body.suggestedCategory || body.suggested_category, 24).toLowerCase();
     }
     const coords = coordsFromBody(body);
     if (coords) {
@@ -114,7 +118,7 @@ export function driversFromDeviceRows(rows, now = Date.now()) {
 const DEVICE_COLS = [
     'uid', 'token', 'platform', 'role', 'online', 'zone_id', 'city_id', 'vehicle_type',
     'vehicle_types', 'service_types', 'approval_status', 'restricted', 'lat', 'lng',
-    'loc_updated_at', 'display_name', 'store_id', 'updated_at',
+    'loc_updated_at', 'display_name', 'suggested_category', 'store_id', 'updated_at',
 ];
 
 export function createD1PushDb(d1) {
@@ -158,6 +162,20 @@ export function createD1PushDb(d1) {
             const res = await d1.prepare(
                 'SELECT * FROM push_devices ORDER BY updated_at DESC LIMIT ?'
             ).bind(LIST_MAX).all();
+            return res?.results || [];
+        },
+        async listSupplyRows(zoneId) {
+            const zone = String(zoneId || '').trim().toLowerCase();
+            if (!zone) return [];
+            const res = await d1.prepare(
+                `SELECT uid, role, restricted, approval_status, zone_id, city_id,
+                        vehicle_type, vehicle_types, suggested_category, online
+                 FROM push_devices
+                 WHERE role = 'driver' AND restricted = 0
+                   AND (approval_status = 'approved' OR approval_status = '')
+                   AND (zone_id = ? OR city_id = ?)
+                 LIMIT ?`
+            ).bind(zone, zone, LIST_MAX).all();
             return res?.results || [];
         },
         async getOutbox(kind, id) {
