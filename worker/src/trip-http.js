@@ -34,7 +34,7 @@ async function actorOf(request, verifyIdToken) {
     try {
         const decoded = await verifyIdToken(token);
         if (!decoded?.uid) throw new Error('uid');
-        return { uid: decoded.uid };
+        return { uid: decoded.uid, email: decoded.email || '', role: decoded.role || '' };
     } catch (err) {
         if (err.status) throw err;
         const wrapped = new Error('La sesión no es válida.');
@@ -44,7 +44,7 @@ async function actorOf(request, verifyIdToken) {
     }
 }
 
-export function createTripHttp({ store, verifyIdToken, room, notifyUser }) {
+export function createTripHttp({ store, verifyIdToken, room, notifyUser, notifyStaff, staffOf }) {
     return async function tripRequest(request, cors, path) {
         const route = matchTripRoute(path);
         if (!route) return json(cors, 404, { error: 'not-found', message: 'No existe.' });
@@ -52,6 +52,14 @@ export function createTripHttp({ store, verifyIdToken, room, notifyUser }) {
             const actor = await actorOf(request, verifyIdToken);
             if (request.method === 'GET' && !route.id && !route.action) {
                 const bucket = new URL(request.url).searchParams.get('bucket') || '';
+                if (bucket === 'active') {
+                    const staff = typeof staffOf === 'function' ? await staffOf(actor) : { staff: false };
+                    if (!staff?.staff) {
+                        return json(cors, 403, { error: 'permission-denied', message: 'Solo supervisión ve los viajes activos.' });
+                    }
+                    const board = await store.listStaffBoard();
+                    return json(cors, 200, { ok: true, trips: board.trips, closed: board.closed });
+                }
                 if (bucket !== 'pending') {
                     return json(cors, 400, { error: 'bad-request', message: 'Falta bucket=pending.' });
                 }
@@ -61,6 +69,11 @@ export function createTripHttp({ store, verifyIdToken, room, notifyUser }) {
             if (request.method === 'POST' && !route.id && !route.action) {
                 const input = await request.json().catch(() => ({}));
                 const trip = await store.create(input?.trip || input, actor);
+                if (typeof notifyStaff === 'function') {
+                    await notifyStaff(trip.id, trip).catch((err) => {
+                        console.error('[staff-trip]', trip.id, err?.message || err);
+                    });
+                }
                 return json(cors, 200, { ok: true, trip });
             }
             if (!route.id) return json(cors, 404, { error: 'not-found', message: 'No existe.' });

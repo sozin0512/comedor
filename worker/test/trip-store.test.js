@@ -32,6 +32,19 @@ function memoryD1() {
                 && (r.status === 'accepted' || r.status === 'in_progress')
                 && r.id !== exceptId) || null;
         }
+        if (q.includes("status NOT IN ('completed', 'cancelled')")) {
+            const list = [...rows.values()]
+                .filter((r) => r.status !== 'completed' && r.status !== 'cancelled')
+                .sort((a, b) => b.updated_at - a.updated_at);
+            return { results: list };
+        }
+        if (q.includes("status IN ('completed', 'cancelled')")) {
+            const list = [...rows.values()]
+                .filter((r) => r.status === 'completed' || r.status === 'cancelled')
+                .sort((a, b) => b.updated_at - a.updated_at)
+                .map((r) => ({ id: r.id, status: r.status }));
+            return { results: list };
+        }
         if (q.includes("driver_id = ''")) {
             const list = [...rows.values()]
                 .filter((r) => (r.status === 'pending' || r.status === 'scheduled') && r.driver_id === '')

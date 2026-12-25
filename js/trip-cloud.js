@@ -268,6 +268,9 @@ export function createTripCloud({ config, getToken, fetchImpl, storage, WebSocke
                 body: { patch: plainTripValue(patch) },
             }).then((data) => data.trip);
         },
+        async listStaffActive() {
+            return request('/v1/trips?bucket=active', { method: 'GET' });
+        },
         async listPending() {
             if (!offersEnabled) return [];
             try {
