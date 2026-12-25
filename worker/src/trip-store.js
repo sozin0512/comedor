@@ -85,6 +85,23 @@ export function createTripStore(d1, opts = {}) {
             return rowTrip(row);
         },
 
+        async listStaffBoard() {
+            const active = await d1.prepare(
+                `SELECT payload FROM trips
+                 WHERE status NOT IN ('completed', 'cancelled')
+                 ORDER BY updated_at DESC LIMIT 200`
+            ).bind().all();
+            const closed = await d1.prepare(
+                `SELECT id, status FROM trips
+                 WHERE status IN ('completed', 'cancelled')
+                 ORDER BY updated_at DESC LIMIT 200`
+            ).bind().all();
+            return {
+                trips: (active?.results || []).map(rowTrip).filter(Boolean),
+                closed: (closed?.results || []).map((row) => ({ id: row.id, status: row.status })),
+            };
+        },
+
         async listPending() {
             const res = await d1.prepare(
                 `SELECT payload FROM trips

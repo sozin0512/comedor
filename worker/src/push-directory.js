@@ -150,6 +150,10 @@ export function createD1PushDb(d1) {
             ).bind(now - 3 * 60 * 1000).all();
             return dedupeNearby(res?.results || [], now);
         },
+        async listStaffUids() {
+            const res = await d1.prepare('SELECT uid FROM staff_allow').bind().all();
+            return (res?.results || []).map((row) => row.uid).filter(Boolean);
+        },
         async listDevices() {
             const res = await d1.prepare(
                 'SELECT * FROM push_devices ORDER BY updated_at DESC LIMIT ?'
@@ -236,6 +240,7 @@ export function createMemoryPushDb() {
     const outbox = new Map();
     const trips = new Map();
     const logs = [];
+    const staffUids = new Set();
     const key = (uid, token) => `${uid}\0${token}`;
     const okey = (kind, id) => `${kind}\0${id}`;
     return {
@@ -250,6 +255,12 @@ export function createMemoryPushDb() {
                 n += 1;
             }
             return n;
+        },
+        async listStaffUids() {
+            return [...staffUids];
+        },
+        async allowStaff(uid) {
+            if (uid) staffUids.add(String(uid));
         },
         async listDevices() {
             return [...devices.values()].sort((a, b) => b.updated_at - a.updated_at).slice(0, LIST_MAX);

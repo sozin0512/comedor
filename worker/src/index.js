@@ -12,6 +12,8 @@ import { sendJobs } from './fcm.js';
 import { PUBLIC_DATASETS } from './public-data.js';
 import { createD1PushDb, deviceFromBody, statusFromBody } from './push-directory.js';
 import { createPushAlerts } from './push-alerts.js';
+import { createStaffTripAlerts } from './staff-trip-alert.js';
+import { resolveVerificationStaff } from './verification-access.js';
 import { createTripStore } from './trip-store.js';
 import { createBalanceStore } from './balance-store.js';
 import { createBalanceHttp } from './balance-http.js';
@@ -155,12 +157,23 @@ export function createRuntime(env) {
             if (!env.PUSH_DB) return 0;
             return createD1PushDb(env.PUSH_DB).updateStatus(uid, statusFromBody(body));
         },
-        processTripAlert: (tripId, trip) => {
+        processTripAlert: async (tripId, trip) => {
             const directory = d1Alerts(env);
             if (!directory) {
                 const err = new Error('Falta la base D1 de avisos.');
                 return Promise.reject(err);
             }
+            const { config, getToken } = pushDeps(env);
+            const sendBatch = env.PUSH && typeof env.PUSH.sendJobs === 'function'
+                ? (jobs) => env.PUSH.sendJobs(jobs)
+                : (jobs) => sendJobs({ projectId: config.projectId, getToken }, jobs);
+            await createStaffTripAlerts({
+                db: createD1PushDb(env.PUSH_DB),
+                sendBatch,
+                log: (...a) => console.log('[staff-trip]', ...a),
+            }).notifyStaffNewTrip(tripId, trip).catch((err) => {
+                console.error('[staff-trip]', tripId, err?.message || err);
+            });
             return directory.notifyTrip(tripId, trip);
         },
         processOrderAlert: (orderId, order) => {
@@ -181,6 +194,19 @@ export function createRuntime(env) {
             store: createTripStore(env.PUSH_DB, { room: env.TRIP_ROOM, balances: createBalanceStore(env.PUSH_DB) }),
             room: env.TRIP_ROOM,
             verifyIdToken: (token) => verifyFirebaseIdToken(token, { projectId: config.projectId }),
+            staffOf: (actor) => resolveVerificationStaff(env.PUSH_DB, actor),
+            notifyStaff: async (tripId, trip) => {
+                const { config, getToken } = pushDeps(env);
+                const sendBatch = env.PUSH && typeof env.PUSH.sendJobs === 'function'
+                    ? (jobs) => env.PUSH.sendJobs(jobs)
+                    : (jobs) => sendJobs({ projectId: config.projectId, getToken }, jobs);
+                const alerts = createStaffTripAlerts({
+                    db: createD1PushDb(env.PUSH_DB),
+                    sendBatch,
+                    log: (...a) => console.log('[staff-trip]', ...a),
+                });
+                return alerts.notifyStaffNewTrip(tripId, trip);
+            },
             notifyUser: async (uid, job) => {
                 if (!uid || !job) return;
                 const rows = await createD1PushDb(env.PUSH_DB).listDevices();
