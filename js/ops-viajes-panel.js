@@ -2302,6 +2302,35 @@ async function reloadSlow() {
     if (app.status === 'fulfilled' && app.value.exists()) ST.appSettings = app.value.data() || {};
     scheduleRender();
 }
+function applyD1TripBoard() {
+    const board = ST.d1Board;
+    if (!board) return;
+    const byId = new Map((ST.trips || []).map((t) => [t.id, t]));
+    (board.trips || []).forEach((trip) => {
+        if (!trip?.id) return;
+        byId.set(trip.id, { ...(byId.get(trip.id) || {}), ...trip, id: trip.id });
+    });
+    (board.closed || []).forEach((row) => {
+        if (!row?.id) return;
+        const prev = byId.get(row.id) || { id: row.id };
+        byId.set(row.id, { ...prev, status: row.status || 'completed' });
+    });
+    ST.trips = [...byId.values()];
+}
+
+async function pollD1TripBoard() {
+    try {
+        const data = await window.hrTripCloud?.listStaffActive?.();
+        if (!data || !mounted) return;
+        ST.d1Board = data;
+        applyD1TripBoard();
+        ST.loadedTrips = true;
+        scheduleRender();
+    } catch (err) {
+        console.warn('[viajes] D1', err?.message || err);
+    }
+}
+
 async function startData() {
     const fs = DEPS.firestore || await import(FS_URL);
     DEPS.firestore = fs;
@@ -2311,6 +2340,7 @@ async function startData() {
     // activos las últimas 12 h, no las colecciones completas.
     mounted.unsubs.push(fs.onSnapshot(fs.query(fs.collection(DEPS.db, ...base, 'trips'), fs.orderBy('createdAt', 'desc'), fs.limit(300)), (snap) => {
         ST.trips = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+        applyD1TripBoard();
         ST.loadedTrips = true;
         scheduleRender();
     }, onErr('viajes')));
@@ -2326,6 +2356,8 @@ async function startData() {
         scheduleRender();
     }, () => {}));
     reloadSlow();
+    pollD1TripBoard();
+    mounted.unsubs.push((() => { const h = setInterval(pollD1TripBoard, 8000); return () => clearInterval(h); })());
     refreshTimer = setInterval(() => { reloadSlow(); }, 60000);
     // «se actualiza solo cada 10 s»: aunque no cambien datos, recalcula tiempos y KPIs
     mounted.unsubs.push((() => { const h = setInterval(scheduleRender, 10000); return () => clearInterval(h); })());

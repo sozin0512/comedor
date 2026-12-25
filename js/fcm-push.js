@@ -874,7 +874,11 @@ export async function saveFcmToken(db, appId, uid, token, platform = 'web') {
 function publishPushDirectory(token, platform) {
     const profile = (typeof window !== 'undefined' && window.userProfile) || {};
     const loc = (typeof window !== 'undefined' && (window.currentDriverTrackPos || window._lastDriverFirebasePos)) || {};
-    const role = String(profile.role || '');
+    let role = String(profile.role || '');
+    try {
+        if (window.isAdminUser?.(window.currentUser, profile)) role = 'admin';
+        else if (window.isSupervisorUser?.(window.currentUser, profile)) role = 'supervisor';
+    } catch (_) {}
     const vehicles = Array.isArray(profile.vehicles) ? profile.vehicles.map((v) => v?.type).filter(Boolean) : [];
     const merchant = role === 'merchant' || role === 'business';
     const body = {

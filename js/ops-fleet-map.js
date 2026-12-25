@@ -1485,6 +1485,51 @@ function syncFleetLiveRepaint() {
     }, 2500);
 }
 
+function syncActiveTripList(trips) {
+    activeTripDrivers.clear();
+    (trips || []).forEach((data) => {
+        if (!data?.driverId) return;
+        if (data.status === 'completed' || data.status === 'cancelled') return;
+        const phase = getFleetTripPhase(data);
+        activeTripDrivers.set(data.driverId, {
+            tripId: data.id,
+            status: data.status,
+            driverArrived: !!data.driverArrived,
+            phase,
+            trip: { ...data, id: data.id }
+        });
+    });
+    if (lastSnap) renderOpsFleetMap(lastSnap);
+    else renderFleetMapHud();
+    syncFleetLiveRepaint();
+}
+
+function startActiveTripsFromD1() {
+    if (tripsUnsub) {
+        tripsUnsub();
+        tripsUnsub = null;
+    }
+    let stopped = false;
+    const tick = async () => {
+        if (stopped || !viewerCanSeeFleet()) return;
+        try {
+            const data = await window.hrTripCloud?.listStaffActive?.();
+            if (!data || stopped) return;
+            const closed = new Set((data.closed || []).map((row) => row.id));
+            const trips = (data.trips || []).filter((trip) => trip?.id && !closed.has(trip.id));
+            syncActiveTripList(trips);
+        } catch (err) {
+            console.warn('[flota] viajes D1', err?.message || err);
+        }
+    };
+    tick();
+    const timer = setInterval(tick, 8000);
+    tripsUnsub = () => {
+        stopped = true;
+        clearInterval(timer);
+    };
+}
+
 function startActiveTripsFleetListener(db, appId) {
     if (tripsUnsub) {
         tripsUnsub();
@@ -1517,7 +1562,7 @@ export function startOpsFleetMapListener(db, appId) {
         }, 400);
     }
 
-    startActiveTripsFleetListener(db, appId);
+    startActiveTripsFromD1();
 
     // Ahorro de lecturas: conductores con actividad las últimas 12 h (no los 243 docs).
     unsub = onSnapshot(
