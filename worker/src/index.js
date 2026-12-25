@@ -11,6 +11,7 @@ import { createTripEvents } from './trip-events.js';
 import { sendJobs } from './fcm.js';
 import { PUBLIC_DATASETS } from './public-data.js';
 import { createD1PushDb, deviceFromBody, statusFromBody } from './push-directory.js';
+import { countRideSupply } from './ride-supply.js';
 import { createPushAlerts } from './push-alerts.js';
 import { createStaffTripAlerts } from './staff-trip-alert.js';
 import { resolveVerificationStaff } from './verification-access.js';
@@ -224,6 +225,9 @@ export function createRuntime(env) {
         }) : null,
         listOnlineDrivers: env.PUSH_DB
             ? () => createD1PushDb(env.PUSH_DB).listOnlineDrivers(Date.now())
+            : null,
+        rideSupply: env.PUSH_DB
+            ? async (zoneId) => countRideSupply(await createD1PushDb(env.PUSH_DB).listSupplyRows(zoneId))
             : null,
         verificationRequest: env.PUSH_DB ? createVerificationHttp({
             db: env.PUSH_DB,

@@ -125,6 +125,9 @@ export function createHandler(deps) {
         if (request.method === 'GET' && path === '/v1/drivers/nearby' && deps.listOnlineDrivers) {
             return handleNearbyDrivers(request, cors);
         }
+        if (request.method === 'GET' && path === '/v1/supply' && deps.rideSupply) {
+            return handleRideSupply(request, cors, url);
+        }
         // Viaje en D1. notify-new y notify-event siguen abajo (no coinciden con esta ruta).
         if (deps.tripRequest && matchTripRoute(path)) {
             return deps.tripRequest(request, cors, path);
@@ -171,6 +174,20 @@ export function createHandler(deps) {
         }
         const drivers = await deps.listOnlineDrivers();
         return json(cors, 200, { ok: true, drivers });
+    }
+
+    async function handleRideSupply(request, cors, url) {
+        const token = bearer(request);
+        if (!token) return json(cors, 401, { error: 'unauthenticated', message: 'Inicia sesión.' });
+        try {
+            await deps.verifyIdToken(token);
+        } catch (_) {
+            return json(cors, 401, { error: 'unauthenticated', message: 'La sesión no es válida.' });
+        }
+        const zoneId = String(url.searchParams.get('zoneId') || '').trim();
+        if (!zoneId) return json(cors, 400, { error: 'bad-request', message: 'Falta la ciudad.' });
+        const supply = await deps.rideSupply(zoneId);
+        return json(cors, 200, { ok: true, ...supply });
     }
 
     async function handleUpload(request, cors, body) {

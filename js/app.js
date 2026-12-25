@@ -4,27 +4,27 @@ import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/
 import {
     isEmailLike, maskEmail, syncAuthPhoneIndex, resolveLoginEmail,
     authErrorMessage, sendPasswordResetForIdentifier
-} from "./auth-credentials.js?v=2026.10.26.162";
+} from "./auth-credentials.js?v=2026.10.26.163";
 import {
     collection, addDoc, onSnapshot, doc, getDoc, setDoc, updateDoc as fsUpdateDoc, deleteDoc, deleteField, serverTimestamp,
-    arrayUnion, getDocs, getCountFromServer, runTransaction as fsRunTransaction, query, where, orderBy, limit,
+    arrayUnion, getDocs, runTransaction as fsRunTransaction, query, where, orderBy, limit,
     initializeFirestore, persistentLocalCache, persistentMultipleTabManager, memoryLocalCache,
     Timestamp
 } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
-import { APP_CONFIG } from "./config.js?v=2026.10.26.162";
-import { installBalanceCloud } from "./balance-cloud.js?v=2026.10.26.162";
+import { APP_CONFIG } from "./config.js?v=2026.10.26.163";
+import { installBalanceCloud } from "./balance-cloud.js?v=2026.10.26.163";
 installBalanceCloud();
 import { resolveDriverAcceptPrice } from "./accept-price.mjs?v=2026.10.26.158";
 import { keepFreshViewers, VIEWER_HEARTBEAT_MS } from "./trip-viewers.mjs?v=2026.10.26.159";
-import { showEnlargedPhoto as sharedShowEnlargedPhoto } from "./photo-viewer.js?v=2026.10.26.162";
+import { showEnlargedPhoto as sharedShowEnlargedPhoto } from "./photo-viewer.js?v=2026.10.26.163";
 import {
     initMarketDetection, isUsMarket, formatMoney, applyMarketFromCoords,
     getCurrencyCode, isServiceAllowedInMarket, filterTypesForMarket
-} from "./market.js?v=2026.10.26.162";
+} from "./market.js?v=2026.10.26.163";
 import {
     normalizeHondurasPhone, formatHondurasPhone, getWhatsAppLink
-} from "./phone-utils.js?v=2026.10.26.162";
-import { initStorage, resolvePhotoUrl, uploadFile, uploadDataUrl, setStorageAuth, installStoredMediaHydrator, notifyTripChanged, tripIdFromPath, fetchPublicDataset } from "./storage.js?v=2026.10.26.162";
+} from "./phone-utils.js?v=2026.10.26.163";
+import { initStorage, resolvePhotoUrl, uploadFile, uploadDataUrl, setStorageAuth, installStoredMediaHydrator, notifyTripChanged, tripIdFromPath, fetchPublicDataset } from "./storage.js?v=2026.10.26.163";
 
 /**
  * Avisos push de viaje (sin Cloud Functions): después de cada cambio a un viaje,
@@ -79,7 +79,7 @@ import {
     getMyReferrals, resolveReferralCodeInput, getPendingReferralCode,
     storeReferralFromURL, showReferralInviteModal, clearPendingReferralCode,
     creditReferralOnFirstTrip, creditReferralSignupBonus, normalizeReferralCode
-} from "./referrals.js?v=2026.10.26.162";
+} from "./referrals.js?v=2026.10.26.163";
 import {
     getZoneConfig, getDefaultZoneId, setActiveServiceZone, initServiceZoneUI, toggleServiceZonePanel, updateServiceZoneSummary,
     resolveServiceZone, tripMatchesZone, tripVisibleToDriver, tripSameCity, getTripCityId,
@@ -94,13 +94,13 @@ import {
     getDepartmentForZone, sameDepartment,
     haversineKm, detectAndSetCityFromGPS,
     setRuntimeCustomZones, normalizeCustomZone, buildZoneSelectOptionsHtml, getRuntimeCustomZones
-} from "./zones.js?v=2026.10.26.162";
+} from "./zones.js?v=2026.10.26.163";
 import {
     initTripNotifications, requestTripNotificationPermission, getNotificationPermission,
     setAndroidNotificationPermissionCache,
     notifyChatMessage, notifyTripEvent, shouldNotifyInBackground, isNotificationSupported,
     triggerSuperFreightVibration, triggerSuperTripVibration
-} from "./trip-notifications.js?v=2026.10.26.162";
+} from "./trip-notifications.js?v=2026.10.26.163";
 window.getNotificationPermission = getNotificationPermission;
 import {
     installNotificationTonesApi,
@@ -122,10 +122,10 @@ import {
     stopPassengerWaitingLoop,
     playPassengerAcceptedTone,
     stopLoopingTone
-} from "./notification-tones.js?v=2026.10.26.162";
+} from "./notification-tones.js?v=2026.10.26.163";
 
 installNotificationTonesApi();
-import { syncStoreOrderAlert, markStoreOrderHandled, stopStoreOrderAlert, bindStoreOrderAudioUnlock } from "./store-order-alert.js?v=2026.10.26.162";
+import { syncStoreOrderAlert, markStoreOrderHandled, stopStoreOrderAlert, bindStoreOrderAudioUnlock } from "./store-order-alert.js?v=2026.10.26.163";
 bindStoreOrderAudioUnlock();
 
 try {
@@ -160,7 +160,7 @@ window.triggerSuperFreightVibration = triggerSuperFreightVibration;
 import {
     initPassengerAlertSettings, syncPassengerAlertSettingsVisibility,
     updatePassengerProximityAlerts, triggerPassengerArrivedAlert, resetPassengerAlertSession
-} from "./passenger-alerts.js?v=2026.10.26.162";
+} from "./passenger-alerts.js?v=2026.10.26.163";
 window.resetPassengerAlertSession = resetPassengerAlertSession;
 window.syncPassengerAlertSettingsVisibility = syncPassengerAlertSettingsVisibility;
 import {
@@ -169,22 +169,22 @@ import {
     isPassengerVerificationPendingReview, hasSubmittedPassengerVerification,
     canStaffApprovePassenger, isMinorProfile, promptPassengerVerificationIfNeeded,
     clearPassengerVerificationPromptDismissed
-} from "./passenger-verification.js?v=2026.10.26.162";
-import { pickPhotoFromCamera, pickPhotoFromGallery, pickPhotoWithSourceChoice, compressDataUrlFromFile } from "./camera-capture.js?v=2026.10.26.162";
-import { remindInstallIfNeeded, renderInstallReminderBanner, isPwaInstalled, isIOS, isIosStandalonePwa, canReceiveBackgroundWebPush, initIOSInstallBanner, showIOSInstallBannerIfNeeded, tryNativeInstall, canTriggerNativeInstall, hideInstallUiForNativeApp, showInstallGuide, isIosNonSafariBrowser } from "./pwa-install.js?v=2026.10.26.162";
-import { initAppUpdateCheck } from "./pwa-update.js?v=2026.10.26.162";
+} from "./passenger-verification.js?v=2026.10.26.163";
+import { pickPhotoFromCamera, pickPhotoFromGallery, pickPhotoWithSourceChoice, compressDataUrlFromFile } from "./camera-capture.js?v=2026.10.26.163";
+import { remindInstallIfNeeded, renderInstallReminderBanner, isPwaInstalled, isIOS, isIosStandalonePwa, canReceiveBackgroundWebPush, initIOSInstallBanner, showIOSInstallBannerIfNeeded, tryNativeInstall, canTriggerNativeInstall, hideInstallUiForNativeApp, showInstallGuide, isIosNonSafariBrowser } from "./pwa-install.js?v=2026.10.26.163";
+import { initAppUpdateCheck } from "./pwa-update.js?v=2026.10.26.163";
 
-import { initFcmPush, initAndroidFcmPush, isAndroidFcmConfigured, ensureAndroidTripWakePermissions, hasSavedWebPushToken, initClosedSessionPushReceiver, refreshAndroidNativePermission, openAndroidNotificationSettings, hasAndroidFcmToken, pingMyPushFromClient, bootWebPushServiceWorker, getThisDevicePushTarget, ensureAndroidPushToken, beginAndroidNotificationPermissionRequest, finishAndroidPermissionRequest, registerAndroidPushNow, prefetchAndroidFcmToken, getAndroidPushRegisterState, resetAndroidPushRegisterFailure, healThisDevicePushToken, verifyThisDevicePushOnServer, checkPushTripStillAvailable, isStalePushTripType, getAndroidPushDiagnostic } from "./fcm-push.js?v=2026.10.26.162";
+import { initFcmPush, initAndroidFcmPush, isAndroidFcmConfigured, ensureAndroidTripWakePermissions, hasSavedWebPushToken, initClosedSessionPushReceiver, refreshAndroidNativePermission, openAndroidNotificationSettings, hasAndroidFcmToken, pingMyPushFromClient, bootWebPushServiceWorker, getThisDevicePushTarget, ensureAndroidPushToken, beginAndroidNotificationPermissionRequest, finishAndroidPermissionRequest, registerAndroidPushNow, prefetchAndroidFcmToken, getAndroidPushRegisterState, resetAndroidPushRegisterFailure, healThisDevicePushToken, verifyThisDevicePushOnServer, checkPushTripStillAvailable, isStalePushTripType, getAndroidPushDiagnostic } from "./fcm-push.js?v=2026.10.26.163";
 import {
     initCrashReporting, showSuggestionModal, showBugReportModal,
     isAppFeedbackAlert, renderAppFeedbackCard
-} from "./feedback.js?v=2026.10.26.162";
+} from "./feedback.js?v=2026.10.26.163";
 import {
     buildUserGreeting, isBirthdayToday, canUseBirthdayFreeTrip,
     isDriverBirthdayNoCommission, getBirthdayCelebrationMessage, getHondurasHoliday,
     getBirthdayBannerDetail, getFirstName, getGenderedBirthdayWord, getHondurasDateParts,
     getClientTripHeadline, getHonduranCompanionTerm
-} from "./greetings.js?v=2026.10.26.162";
+} from "./greetings.js?v=2026.10.26.163";
 import {
     normalizeServiceType, getServiceMeta, calculateServiceFare, calculateFreightFare, formatFreightFareBreakdown,
     driverCanServeTrip, driverTripMismatchMessage,
@@ -202,13 +202,13 @@ import {
     getDisabledServiceTypesForCity, normalizeDisabledServicesByCity, countCitiesWithDisabledServices,
     isMalePassengerMotoRideBlocked, firstAllowedPassengerTripType, DECRETO_91_2012_MSG,
     SERVICE_RATE_IDS, SERVICE_RATE_LABELS
-} from "./service-types.js?v=2026.10.26.162";
+} from "./service-types.js?v=2026.10.26.163";
 import {
     rideCategoryLabel, categoryAvailability, rideCategoryPresenceFields, RIDE_CATEGORY_IDS,
-    registeredCardFlags, rideCardIsOff, firstSelectableCard, RIDE_CARD_IDS,
+    registeredCardFlags, supplyCardFlags, rideCardIsOff, firstSelectableCard, RIDE_CARD_IDS,
     categoryUpliftKey, applyCategoryUplift, resolveCategoryUplifts,
     CATEGORY_UPLIFT_IDS, CATEGORY_UPLIFT_LABELS
-} from "./ride-category-offer.js?v=2026.10.26.162";
+} from "./ride-category-offer.js?v=2026.10.26.163";
 import {
     bookingPrimaryAction,
     serviceStepCopy,
@@ -218,15 +218,15 @@ import {
     shouldQuoteRouteNow,
     scrollDeltaToReveal,
 } from "./booking-primary-action.mjs?v=2026.10.26.104";
-import { extraStopsSurcharge } from "./extra-stops-fare.js?v=2026.10.26.162";
-import { isStoreOrderTrip, isDeliveryTrip, getDeliveryStoreName, getDeliveryRecipientName, getDeliveryStageMeta, getDeliveryChatMessages, getDefaultDeliveryChatChannel, buildDeliveryDualChatTabsHtml, storeOfferBadgesHtml, storeCollectHtml, storeAcceptedPanelHtml, openCancelConfirmModal, STORE_TRIP_CSS, isZoneBillingTrip } from "./store-trip-ui.js?v=2026.10.26.162";
-import { canClientCancelTrip, cancelFailureMessage } from "./cancel-trip.js?v=2026.10.26.162";
-import { firestoreLoadMessage } from "./firestore-errors.js?v=2026.10.26.162";
-import { createTripCloud, plainTripValue, mergeOfferDocs, driverPollDecision } from "./trip-cloud.js?v=2026.10.26.162";
-import { shouldPaintDriverTripRoute } from "./route-paint-guard.js?v=2026.10.26.162";
-import { createNearbyCloud, mergeDriverLocations } from "./nearby-cloud.js?v=2026.10.26.162";
+import { extraStopsSurcharge } from "./extra-stops-fare.js?v=2026.10.26.163";
+import { isStoreOrderTrip, isDeliveryTrip, getDeliveryStoreName, getDeliveryRecipientName, getDeliveryStageMeta, getDeliveryChatMessages, getDefaultDeliveryChatChannel, buildDeliveryDualChatTabsHtml, storeOfferBadgesHtml, storeCollectHtml, storeAcceptedPanelHtml, openCancelConfirmModal, STORE_TRIP_CSS, isZoneBillingTrip } from "./store-trip-ui.js?v=2026.10.26.163";
+import { canClientCancelTrip, cancelFailureMessage } from "./cancel-trip.js?v=2026.10.26.163";
+import { firestoreLoadMessage } from "./firestore-errors.js?v=2026.10.26.163";
+import { createTripCloud, plainTripValue, mergeOfferDocs, driverPollDecision } from "./trip-cloud.js?v=2026.10.26.163";
+import { shouldPaintDriverTripRoute } from "./route-paint-guard.js?v=2026.10.26.163";
+import { createNearbyCloud, mergeDriverLocations } from "./nearby-cloud.js?v=2026.10.26.163";
 window.shouldPaintDriverTripRoute = shouldPaintDriverTripRoute;
-import { createVerificationCloud } from "./verification-cloud.js?v=2026.10.26.162";
+import { createVerificationCloud } from "./verification-cloud.js?v=2026.10.26.163";
 window.openCancelConfirmModal = openCancelConfirmModal;
 window.isStoreOrderTrip = isStoreOrderTrip;
 window.isDeliveryTrip = isDeliveryTrip;
@@ -251,23 +251,23 @@ import {
     planNextStoreDeliveryOffer,
     storeExclusiveTurnBadgeHtml,
     usesTimedExclusiveOffer
-} from "./store-delivery-rotation.js?v=2026.10.26.162";
+} from "./store-delivery-rotation.js?v=2026.10.26.163";
 window.isStoreDeliveryTrip = isStoreDeliveryTrip;
 window.rankDriversForStoreDelivery = rankDriversForStoreDelivery;
 window.planNextStoreDeliveryOffer = planNextStoreDeliveryOffer;
 window.isStoreOfferExclusiveActive = isStoreOfferExclusiveActive;
 window.getStoreOfferRemainingSec = getStoreOfferRemainingSec;
 window.storeExclusiveTurnBadgeHtml = storeExclusiveTurnBadgeHtml;
-import { tripCommissionInfo, commissionBreakdownHtml, commissionLineText, hasServerCommission, TRIP_COMMISSION_CSS } from "./trip-commission-view.js?v=2026.10.26.162";
+import { tripCommissionInfo, commissionBreakdownHtml, commissionLineText, hasServerCommission, TRIP_COMMISSION_CSS } from "./trip-commission-view.js?v=2026.10.26.163";
 import {
     resolveServiceAvailability, countOnlineByVehicle, normalizeAvailabilityConfig, getServiceCustomMessage,
     unavailableMessage, AVAIL_SERVICES
-} from "./service-availability.js?v=2026.10.26.162";
-import * as HrAvail from "./service-availability.js?v=2026.10.26.162";
+} from "./service-availability.js?v=2026.10.26.163";
+import * as HrAvail from "./service-availability.js?v=2026.10.26.163";
 import {
     tripWaitChipHtml, sortDriverOffers, isLongWaitPriority, learnClockFromTripSnap,
     injectWaitChipCss, startWaitTicker
-} from "./trip-wait.js?v=2026.10.26.162";
+} from "./trip-wait.js?v=2026.10.26.163";
 import {
     scheduledForMs as schedUiMs,
     formatClock as schedFormatClock,
@@ -289,12 +289,12 @@ import {
     companionVisibility as schedCompanionVisibility,
     isLocking as schedIsLocking,
     ANDROID_NAV as SCHED_ANDROID_NAV
-} from "./scheduled-trip-driver-ui.js?v=2026.10.26.162";
+} from "./scheduled-trip-driver-ui.js?v=2026.10.26.163";
 import {
     isWaitingScheduledTrip,
     pickWaitingScheduledTrip,
     WAITING_LOCK_TOAST
-} from "./scheduled-trip-client-lock.js?v=2026.10.26.162";
+} from "./scheduled-trip-client-lock.js?v=2026.10.26.163";
 import "./passenger-waiting-lock.js?v=2026.10.26.104";
 try { injectWaitChipCss(); startWaitTicker(); } catch (_) {}
 try {
@@ -312,55 +312,55 @@ import {
     applyActiveVehicleToProfile, enrichDriverForVerificationDisplay, buildDriverApprovalFields,
     removeVehicleById, vehicleDupKey, buildVehicleLabel, driverHasPendingVehicleVerification,
     buildDriverVehicleUpdateFields
-} from "./driver-vehicles-v2.js?v=2026.10.26.162";
-import { comfortReviewHtml, normalizeCutoffs } from "./vehicle-categories.js?v=2026.10.26.162";
+} from "./driver-vehicles-v2.js?v=2026.10.26.163";
+import { comfortReviewHtml, normalizeCutoffs } from "./vehicle-categories.js?v=2026.10.26.163";
 import {
     openDriverVehicleWizard, closeDriverVehicleWizard, maybeShowVehicleUpdateNotice,
     renderRideCutoffAdmin, readRideCutoffForm, ensureCss as ensureVehicleWizardCss,
     buildApprovedComfortPatch
-} from "./driver-vehicle-wizard.js?v=2026.10.26.162";
+} from "./driver-vehicle-wizard.js?v=2026.10.26.163";
 import {
     applyFixedRouteFareToPrice, getFixedFaresConfig, setFixedFaresConfig,
     normalizeFixedFaresConfig, normalizePlace, normalizeRoute,
     makePlaceId, makeRouteId, DEFAULT_FIXED_FARES_CONFIG, getComayaguaMinFare
-} from "./route-fixed-fares.js?v=2026.10.26.162";
+} from "./route-fixed-fares.js?v=2026.10.26.163";
 import {
     setCommissionFreeDayConfig, getCommissionFreeDayConfig, normalizeCommissionFreeDayConfig,
     isCommissionFreeDayActive, getCommissionFreeDayStatusText, getRotatingFreeWeekdayLabel,
     getNextWeekFreeWeekdayLabel, isCityInCommissionFreeDayProgram, resolveZoneIdForCommission,
     getDriverFreeWeekdayLabel, getDriverNextWeekFreeWeekdayLabel, isDriverFreeCommissionDayToday,
     resolveDriverIdForCommission
-} from "./commission-free-day.js?v=2026.10.26.162";
+} from "./commission-free-day.js?v=2026.10.26.163";
 import {
     analyzeTrafficFromRoute, buildRouteConditions, getRouteConditions,
     formatConditionsSummary, formatConditionsNote, getAdjustedDurationMinutes
-} from "./route-conditions.js?v=2026.10.26.162";
-import { initTheme, toggleTheme } from "./theme.js?v=2026.10.26.162";
-import { initRoleMenu, onRoleProfileReady, getTrustedStaffRole } from "./role-menu.js?v=2026.10.26.162";
-import { openAccountDeletion, openPrivacyAndAccount } from "./account-deletion-ui.js?v=2026.10.26.162";
-import { showLocationDisclosure, hasLocationDisclosure } from "./location-disclosure.js?v=2026.10.26.162";
-import { formatLempiras } from "./money-format.js?v=2026.10.26.162";
-import { displayPersonName } from "./display-name.js?v=2026.10.26.162";
+} from "./route-conditions.js?v=2026.10.26.163";
+import { initTheme, toggleTheme } from "./theme.js?v=2026.10.26.163";
+import { initRoleMenu, onRoleProfileReady, getTrustedStaffRole } from "./role-menu.js?v=2026.10.26.163";
+import { openAccountDeletion, openPrivacyAndAccount } from "./account-deletion-ui.js?v=2026.10.26.163";
+import { showLocationDisclosure, hasLocationDisclosure } from "./location-disclosure.js?v=2026.10.26.163";
+import { formatLempiras } from "./money-format.js?v=2026.10.26.163";
+import { displayPersonName } from "./display-name.js?v=2026.10.26.163";
 import {
     startDemandHeatmapListener, stopDemandHeatmapListener, refreshDemandHeatmapFromCache
-} from "./demand-heatmap.js?v=2026.10.26.162";
+} from "./demand-heatmap.js?v=2026.10.26.163";
 import {
     startOpsFleetMapListener, stopOpsFleetMapListener, refreshOpsFleetMapFromCache,
     pruneGhostFleetMarkers, mergeFleetFromApprovedDrivers, mergeFleetLocations,
     getFleetActiveTripForDriver, removeFleetDriverMarker
-} from "./ops-fleet-map.js?v=2026.10.26.162";
+} from "./ops-fleet-map.js?v=2026.10.26.163";
 import {
     syncLiveTripKeepalive,
     registerLiveTripGpsPulse,
-} from "./live-trip-keepalive.js?v=2026.10.26.162";
-import { isCapacitorNative, isCapacitorAndroid, markCapacitorBodyClasses } from "./capacitor-native.js?v=2026.10.26.162";
+} from "./live-trip-keepalive.js?v=2026.10.26.163";
+import { isCapacitorNative, isCapacitorAndroid, markCapacitorBodyClasses } from "./capacitor-native.js?v=2026.10.26.163";
 import {
     saveUserLogin, clearDriverLogin, loadDriverLogin,
     markSkipDriverAutoLogin, shouldSkipDriverAutoLogin, restoreDriverLoginForm,
     markKeepSession, clearKeepSession, shouldKeepSession,
     markDriverWantedOnline, clearDriverWantedOnline, shouldResumeDriverOnline,
     driverOnlinePreferenceUnset
-} from "./driver-session.js?v=2026.10.26.162";
+} from "./driver-session.js?v=2026.10.26.163";
 import {
     startAndroidSessionKeepalive,
     stopAndroidSessionKeepalive,
@@ -369,7 +369,7 @@ import {
     syncAndroidLiveTripKeepalive,
     bindSessionKeepaliveResume,
     showDriverBackgroundModeModal,
-} from "./session-keepalive.js?v=2026.10.26.162";
+} from "./session-keepalive.js?v=2026.10.26.163";
 
 
 // —— Boot splash: quitar lo antes posible (si un init falla, la UI no debe quedarse colgada)
@@ -460,32 +460,32 @@ const startOpsMapListeners = () => {
     );
     startOpsFleetMapListener(db, appId);
 };
-import { initSozinCopyright, getSozinCopyrightHtml, SOZIN_OWNER, SOZIN_COPYRIGHT_LINE } from "./brand.js?v=2026.10.26.162";
+import { initSozinCopyright, getSozinCopyrightHtml, SOZIN_OWNER, SOZIN_COPYRIGHT_LINE } from "./brand.js?v=2026.10.26.163";
 import {
     getAuthHeroHtml, getAuthCardShell, syncAuthHeroLogos, applyAuthRoleUi
-} from "./auth-ui.js?v=2026.10.26.162";
+} from "./auth-ui.js?v=2026.10.26.163";
 import {
     validateRegistrationAge, isClientTripEligible, isDriverOperationEligible,
     calculateAge, normalizeBirthDate
-} from "./age-verification.js?v=2026.10.26.162";
-import { createVerificationAlert } from "./verification-alerts.js?v=2026.10.26.162";
+} from "./age-verification.js?v=2026.10.26.163";
+import { createVerificationAlert } from "./verification-alerts.js?v=2026.10.26.163";
 import {
     DELIVERY_CATEGORIES, buildTripOptionsFromUI, validateTripOptions,
     formatDriverEtaMessage, getDeliverySlaText, getFavoriteKeys, getFavoriteLabels,
     initTripScheduleUI, updateTripScheduleLabels, setTripScheduleMode,
     getScheduleServiceCopy,
-} from "./trip-experience.js?v=2026.10.26.162";
-import { mountDeliveryWizard, resetDeliveryWizard } from "./delivery-wizard.js?v=2026.10.26.162";
-import { planCancellationNotice } from "./cancel-notice.js?v=2026.10.26.162";
+} from "./trip-experience.js?v=2026.10.26.163";
+import { mountDeliveryWizard, resetDeliveryWizard } from "./delivery-wizard.js?v=2026.10.26.163";
+import { planCancellationNotice } from "./cancel-notice.js?v=2026.10.26.163";
 import {
     getSupportWhatsAppUrl, createSupportTicket, createQuickWeirdReport,
     fetchOpenSupportTickets, resolveSupportTicket,
-} from "./support-tickets.js?v=2026.10.26.162";
-import { initPromotions, getBestClaimedPromoForTrip, resetPromoStripSessionDismiss } from "./promotions.js?v=2026.10.26.162";
+} from "./support-tickets.js?v=2026.10.26.163";
+import { initPromotions, getBestClaimedPromoForTrip, resetPromoStripSessionDismiss } from "./promotions.js?v=2026.10.26.163";
 
-import { initPassengerHome, syncPassengerHomeForRole, showPassengerHomeMenu } from "./passenger-home.js?v=2026.10.26.162";
-import { showDriverSleepGuide, maybeRemindDriverSleepGuide } from "./driver-sleep-guide.js?v=2026.10.26.162";
-import { openGuestForm, guestCreate, claimGuestRequests, getGuestContact } from "./guest-checkout.js?v=2026.10.26.162";
+import { initPassengerHome, syncPassengerHomeForRole, showPassengerHomeMenu } from "./passenger-home.js?v=2026.10.26.163";
+import { showDriverSleepGuide, maybeRemindDriverSleepGuide } from "./driver-sleep-guide.js?v=2026.10.26.163";
+import { openGuestForm, guestCreate, claimGuestRequests, getGuestContact } from "./guest-checkout.js?v=2026.10.26.163";
 
 // ==================== CONFIRMACIÓN IN-APP (reemplaza window.confirm nativo) ====================
 // En el APK (Android WebView) el confirm() nativo bloquea el hilo JS y a veces se queda pegado.
@@ -7637,37 +7637,35 @@ if (document.readyState === 'loading') {
         const RIDE_SUPPLY_TTL_MS = 2 * 60 * 1000;
         async function loadRideSupply(zoneId) {
             const city = String(zoneId || '').trim();
-            if (!city || !db || !appId) return null;
+            if (!city) return null;
             const cached = window.__hrRideSupply;
             if (cached && cached.zoneId === city && Date.now() - cached.at < RIDE_SUPPLY_TTL_MS) return cached.counts;
             if (window.__hrRideSupplyFlight?.zoneId === city) return window.__hrRideSupplyFlight.promise;
             const promise = (async () => {
-                const base = collection(db, 'artifacts', appId, 'public', 'data', 'users');
-                const countOf = async (extras) => {
-                    const snap = await getCountFromServer(query(
-                        base,
-                        where('role', '==', 'driver'),
-                        where('approvalStatus', '==', 'approved'),
-                        where('serviceZoneId', '==', city),
-                        ...extras
-                    ));
-                    return Number(snap.data().count) || 0;
+                const base = String(APP_CONFIG.storageServiceUrl || '').replace(/\/$/, '');
+                const token = currentUser?.getIdToken ? await currentUser.getIdToken() : '';
+                if (!base || !token) {
+                    window.__hrRideSupply = { zoneId: city, at: Date.now(), counts: null, known: false };
+                    return null;
+                }
+                const res = await fetch(`${base}/v1/supply?zoneId=${encodeURIComponent(city)}`, {
+                    headers: { Authorization: `Bearer ${token}` }
+                });
+                const data = await res.json().catch(() => ({}));
+                const total = Number(data?.total) || 0;
+                const known = res.ok && data?.known === true && total > 0;
+                const counts = known ? (data.counts || null) : null;
+                window.__hrRideSupply = {
+                    zoneId: city,
+                    at: Date.now(),
+                    counts,
+                    known,
+                    categorizedCarDrivers: known ? Number(data.categorizedCarDrivers) || 0 : 0
                 };
-                const carTypes = ['auto', 'vip', 'taxi_vip'];
-                const [moto, ...carParts] = await Promise.all([
-                    countOf([where('vehicleType', '==', 'moto')]),
-                    ...carTypes.map((type) => countOf([where('vehicleType', '==', type)])),
-                ]);
-                const [confort, familiar, vip] = await Promise.all([
-                    countOf([where('suggestedCategory', '==', 'confort'), where('vehicleType', 'in', carTypes)]),
-                    countOf([where('suggestedCategory', '==', 'familiar'), where('vehicleType', 'in', carTypes)]),
-                    countOf([where('suggestedCategory', '==', 'vip'), where('vehicleType', 'in', carTypes)]),
-                ]);
-                const counts = { moto, car: carParts.reduce((sum, n) => sum + n, 0), confort, familiar, vip };
-                window.__hrRideSupply = { zoneId: city, at: Date.now(), counts, known: true };
                 return counts;
             })().catch((err) => {
                 console.warn('loadRideSupply', err?.message || err);
+                window.__hrRideSupply = { zoneId: city, at: Date.now(), counts: null, known: false };
                 return null;
             });
             window.__hrRideSupplyFlight = { zoneId: city, promise };
@@ -7753,15 +7751,12 @@ if (document.readyState === 'loading') {
             const familiarCap = (cuts.familiarMinSeats >= 6 && cuts.familiarMaxSeats >= cuts.familiarMinSeats)
                 ? `Hasta ${cuts.familiarMaxSeats} personas`
                 : 'Hasta 4 personas';
-            const onlineKnown = Array.isArray(window.__HR_SERVICE_ONLINE?.locs);
-            const onlineFlags = categoryAvailability(
-                window.__HR_SERVICE_ONLINE?.locs || [],
-                window.__hrRideCutoffs || null,
-                { known: onlineKnown }
-            );
             const supply = window.__hrRideSupply;
             const registeredKnown = !!(supply && supply.zoneId === zoneId && Date.now() - supply.at < RIDE_SUPPLY_TTL_MS && supply.known);
-            const registeredFlags = registeredCardFlags(supply?.counts, { known: registeredKnown });
+            const registeredFlags = supplyCardFlags(supply?.counts, {
+                known: registeredKnown,
+                categorizedCarDrivers: supply?.categorizedCarDrivers
+            });
             if (!registeredKnown) {
                 loadRideSupply(zoneId).then((counts) => {
                     if (!counts || window.__hrRideSupply?.zoneId !== zoneId) return;
@@ -7774,8 +7769,6 @@ if (document.readyState === 'loading') {
             const cardOff = (id) => rideCardIsOff(id, {
                 registeredFlags,
                 registeredKnown,
-                onlineFlags,
-                onlineKnown,
                 cityBlocked: id === 'moto' ? motoBlocked : vipBlocked
             });
 

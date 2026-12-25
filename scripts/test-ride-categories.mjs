@@ -9,6 +9,7 @@ import {
     quoteCategoryFare,
     driverRideCategory,
     registeredCardFlags,
+    supplyCardFlags,
     rideCardIsOff,
     firstSelectableCard,
     rideCategoryLabel,
@@ -88,9 +89,15 @@ eq('económico si hay carros', flagsCiudad.economico, true);
 eq('taxi vip si hay carros', flagsCiudad.taxi_vip, true);
 eq('familiar gris sin registro', rideCardIsOff('familiar', { registeredFlags: flagsCiudad, registeredKnown: true }), true);
 eq('premium gris sin registro', rideCardIsOff('vip', { registeredFlags: flagsCiudad, registeredKnown: true }), true);
-eq('confort gris si nadie está en línea', rideCardIsOff('confort', {
+eq('confort sigue si hay registro aunque nadie esté en línea', rideCardIsOff('confort', {
     registeredFlags: flagsCiudad, registeredKnown: true, onlineKnown: true, onlineFlags: { confort: false }
-}), true);
+}), false);
+eq('sin conteo no se apaga ninguna tarjeta', rideCardIsOff('vip', { registeredKnown: false }), false);
+const sinCategoria = supplyCardFlags({ moto: 0, car: 3, confort: 0, familiar: 0, vip: 0 }, { known: true, categorizedCarDrivers: 0 });
+eq('carros sin categoría no esconden confort', sinCategoria.confort, true);
+eq('carros sin categoría no esconden familiar', sinCategoria.familiar, true);
+eq('carros sin categoría no esconden premium', sinCategoria.vip, true);
+eq('conteo vacío deja las tarjetas', supplyCardFlags({ moto: 0, car: 0, confort: 0, familiar: 0, vip: 0 }, { known: false }), null);
 eq('primera disponible salta el gris', firstSelectableCard(['familiar', 'vip', 'economico'], (id) => id !== 'economico'), 'economico');
 
 if (failed) {
