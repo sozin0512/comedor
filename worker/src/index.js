@@ -13,6 +13,8 @@ import { PUBLIC_DATASETS } from './public-data.js';
 import { createD1PushDb, deviceFromBody, statusFromBody } from './push-directory.js';
 import { createPushAlerts } from './push-alerts.js';
 import { createTripStore } from './trip-store.js';
+import { createBalanceStore } from './balance-store.js';
+import { createBalanceHttp } from './balance-http.js';
 import { createTripHttp } from './trip-http.js';
 import { TripRoom } from './trip-room.js';
 import { createVerificationStore } from './verification-store.js';
@@ -170,8 +172,13 @@ export function createRuntime(env) {
             return directory.notifyOrder(orderId, order);
         },
         loadPublicDataset: (name, ctx) => loadPublicDataset(env, name, ctx),
+        balanceRequest: env.PUSH_DB ? createBalanceHttp({
+            store: createBalanceStore(env.PUSH_DB),
+            db: env.PUSH_DB,
+            verifyIdToken: (token) => verifyFirebaseIdToken(token, { projectId: config.projectId }),
+        }) : null,
         tripRequest: env.PUSH_DB ? createTripHttp({
-            store: createTripStore(env.PUSH_DB, { room: env.TRIP_ROOM }),
+            store: createTripStore(env.PUSH_DB, { room: env.TRIP_ROOM, balances: createBalanceStore(env.PUSH_DB) }),
             room: env.TRIP_ROOM,
             verifyIdToken: (token) => verifyFirebaseIdToken(token, { projectId: config.projectId }),
             notifyUser: async (uid, job) => {

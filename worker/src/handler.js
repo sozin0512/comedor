@@ -129,6 +129,9 @@ export function createHandler(deps) {
         if (deps.tripRequest && matchTripRoute(path)) {
             return deps.tripRequest(request, cors, path);
         }
+        if (deps.balanceRequest && path.startsWith('/v1/balances')) {
+            return deps.balanceRequest(request, cors, path);
+        }
         if (deps.verificationRequest && matchVerificationRoute(path)) {
             return deps.verificationRequest(request, cors, path);
         }
