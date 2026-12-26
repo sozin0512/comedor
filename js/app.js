@@ -12384,8 +12384,8 @@ if (document.readyState === 'loading') {
                 <div class="driver-offer-card driver-offer-card--uber-vert hr-ofr" data-preview-offer="${tripId}" data-trip-id="${tripId}" data-offer-id-prefix="${pfx}">
                     <div class="hr-ofr-top">
                         <div class="hr-ofr-top-left">${tripVehicleBadgeHtml(t, { size: 'sm' })}</div>
-                        <span class="uber-vert-timer hr-ofr-timer" id="uber-vert-timer-label" aria-live="polite">
-                            <i class="fas fa-clock"></i> <span class="uber-vert-timer-sec">—</span>s
+                        <span class="uber-vert-timer hr-ofr-timer hidden" id="uber-vert-timer-label" aria-live="polite" hidden>
+                            <i class="fas fa-clock"></i> <span class="uber-vert-timer-sec"></span>s
                         </span>
                         <button type="button" class="uber-vert-map hr-ofr-icon-btn trip-touch-btn" data-driver-offer-map-expand data-preview-offer="${tripId}" aria-label="Ver mapa completo" title="Ver mapa completo">
                             <i class="fas fa-map pointer-events-none"></i>
@@ -12982,6 +12982,7 @@ if (document.readyState === 'loading') {
             });
             document.querySelectorAll('.uber-vert-timer').forEach((el) => {
                 el.classList.toggle('hidden', !exclusive);
+                el.hidden = !exclusive;
                 el.classList.toggle('is-urgent', exclusive && remaining <= 8 && remaining > 4);
                 el.classList.toggle('is-critical', exclusive && remaining <= 4);
             });
