@@ -8229,13 +8229,18 @@
         }
 
         .driver-offer-kbd-inner {
-            display: grid;
-            grid-template-columns: 1fr auto;
-            gap: 0.45rem;
-            align-items: stretch;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            width: 100%;
+            max-width: 100%;
         }
 
         .driver-offer-kbd-input {
+            flex: 1 1 0%;
+            min-width: 0;
+            width: 100%;
+            box-sizing: border-box;
             min-height: 52px;
             padding: 0.55rem 0.75rem;
             border: 2px solid #c4b5fd;
@@ -8253,6 +8258,8 @@
         }
 
         .driver-offer-kbd-send {
+            flex: 0 0 auto;
+            white-space: nowrap;
             min-width: 6rem;
             min-height: 52px;
             border: none;
