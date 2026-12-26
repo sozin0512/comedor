@@ -80,7 +80,7 @@ test('subir el precio avisa a conductores en línea y fuera de línea, y cada su
     assert.equal(sent[0][0].title, '🔥 Cliente subió el precio');
     assert.match(sent[0][0].body, /L\. 100 → L\. 120 · Parque\. ¡Entrá ya!/);
     assert.equal(sent[0][0].data.tag, 'trip-boost-t_boost-1');
-    assert.equal(sent[0][0].data.toneEvent, 'driver_offer');
+    assert.equal(sent[0][0].data.toneEvent, 'trip_price_boost');
     const again = await alerts.notifyPriceBoost({
         id: 't_boost', status: 'pending', serviceType: 'auto', serviceZoneId: 'comayagua',
         origin: 'Parque', price: 'L. 120', priceNum: 120, priceBoostCount: 1,

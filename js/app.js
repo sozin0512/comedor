@@ -4,27 +4,27 @@ import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/
 import {
     isEmailLike, maskEmail, syncAuthPhoneIndex, resolveLoginEmail,
     authErrorMessage, sendPasswordResetForIdentifier
-} from "./auth-credentials.js?v=2026.10.26.165";
+} from "./auth-credentials.js?v=2026.10.26.166";
 import {
     collection, addDoc, onSnapshot, doc, getDoc, setDoc, updateDoc as fsUpdateDoc, deleteDoc, deleteField, serverTimestamp,
     arrayUnion, getDocs, runTransaction as fsRunTransaction, query, where, orderBy, limit,
     initializeFirestore, persistentLocalCache, persistentMultipleTabManager, memoryLocalCache,
     Timestamp
 } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
-import { APP_CONFIG } from "./config.js?v=2026.10.26.165";
-import { installBalanceCloud } from "./balance-cloud.js?v=2026.10.26.165";
+import { APP_CONFIG } from "./config.js?v=2026.10.26.166";
+import { installBalanceCloud } from "./balance-cloud.js?v=2026.10.26.166";
 installBalanceCloud();
 import { resolveDriverAcceptPrice } from "./accept-price.mjs?v=2026.10.26.158";
 import { keepFreshViewers, VIEWER_HEARTBEAT_MS } from "./trip-viewers.mjs?v=2026.10.26.159";
-import { showEnlargedPhoto as sharedShowEnlargedPhoto } from "./photo-viewer.js?v=2026.10.26.165";
+import { showEnlargedPhoto as sharedShowEnlargedPhoto } from "./photo-viewer.js?v=2026.10.26.166";
 import {
     initMarketDetection, isUsMarket, formatMoney, applyMarketFromCoords,
     getCurrencyCode, isServiceAllowedInMarket, filterTypesForMarket
-} from "./market.js?v=2026.10.26.165";
+} from "./market.js?v=2026.10.26.166";
 import {
     normalizeHondurasPhone, formatHondurasPhone, getWhatsAppLink
-} from "./phone-utils.js?v=2026.10.26.165";
-import { initStorage, resolvePhotoUrl, uploadFile, uploadDataUrl, setStorageAuth, installStoredMediaHydrator, notifyTripChanged, tripIdFromPath, fetchPublicDataset } from "./storage.js?v=2026.10.26.165";
+} from "./phone-utils.js?v=2026.10.26.166";
+import { initStorage, resolvePhotoUrl, uploadFile, uploadDataUrl, setStorageAuth, installStoredMediaHydrator, notifyTripChanged, tripIdFromPath, fetchPublicDataset } from "./storage.js?v=2026.10.26.166";
 
 /**
  * Avisos push de viaje (sin Cloud Functions): después de cada cambio a un viaje,
@@ -79,7 +79,7 @@ import {
     getMyReferrals, resolveReferralCodeInput, getPendingReferralCode,
     storeReferralFromURL, showReferralInviteModal, clearPendingReferralCode,
     creditReferralOnFirstTrip, creditReferralSignupBonus, normalizeReferralCode
-} from "./referrals.js?v=2026.10.26.165";
+} from "./referrals.js?v=2026.10.26.166";
 import {
     getZoneConfig, getDefaultZoneId, setActiveServiceZone, initServiceZoneUI, toggleServiceZonePanel, updateServiceZoneSummary,
     resolveServiceZone, tripMatchesZone, tripVisibleToDriver, tripSameCity, getTripCityId,
@@ -94,13 +94,13 @@ import {
     getDepartmentForZone, sameDepartment,
     haversineKm, detectAndSetCityFromGPS,
     setRuntimeCustomZones, normalizeCustomZone, buildZoneSelectOptionsHtml, getRuntimeCustomZones
-} from "./zones.js?v=2026.10.26.165";
+} from "./zones.js?v=2026.10.26.166";
 import {
     initTripNotifications, requestTripNotificationPermission, getNotificationPermission,
     setAndroidNotificationPermissionCache,
     notifyChatMessage, notifyTripEvent, shouldNotifyInBackground, isNotificationSupported,
     triggerSuperFreightVibration, triggerSuperTripVibration
-} from "./trip-notifications.js?v=2026.10.26.165";
+} from "./trip-notifications.js?v=2026.10.26.166";
 window.getNotificationPermission = getNotificationPermission;
 import {
     installNotificationTonesApi,
@@ -122,10 +122,10 @@ import {
     stopPassengerWaitingLoop,
     playPassengerAcceptedTone,
     stopLoopingTone
-} from "./notification-tones.js?v=2026.10.26.165";
+} from "./notification-tones.js?v=2026.10.26.166";
 
 installNotificationTonesApi();
-import { syncStoreOrderAlert, markStoreOrderHandled, stopStoreOrderAlert, bindStoreOrderAudioUnlock } from "./store-order-alert.js?v=2026.10.26.165";
+import { syncStoreOrderAlert, markStoreOrderHandled, stopStoreOrderAlert, bindStoreOrderAudioUnlock } from "./store-order-alert.js?v=2026.10.26.166";
 bindStoreOrderAudioUnlock();
 
 try {
@@ -160,7 +160,7 @@ window.triggerSuperFreightVibration = triggerSuperFreightVibration;
 import {
     initPassengerAlertSettings, syncPassengerAlertSettingsVisibility,
     updatePassengerProximityAlerts, triggerPassengerArrivedAlert, resetPassengerAlertSession
-} from "./passenger-alerts.js?v=2026.10.26.165";
+} from "./passenger-alerts.js?v=2026.10.26.166";
 window.resetPassengerAlertSession = resetPassengerAlertSession;
 window.syncPassengerAlertSettingsVisibility = syncPassengerAlertSettingsVisibility;
 import {
@@ -169,22 +169,22 @@ import {
     isPassengerVerificationPendingReview, hasSubmittedPassengerVerification,
     canStaffApprovePassenger, isMinorProfile, promptPassengerVerificationIfNeeded,
     clearPassengerVerificationPromptDismissed
-} from "./passenger-verification.js?v=2026.10.26.165";
-import { pickPhotoFromCamera, pickPhotoFromGallery, pickPhotoWithSourceChoice, compressDataUrlFromFile } from "./camera-capture.js?v=2026.10.26.165";
-import { remindInstallIfNeeded, renderInstallReminderBanner, isPwaInstalled, isIOS, isIosStandalonePwa, canReceiveBackgroundWebPush, initIOSInstallBanner, showIOSInstallBannerIfNeeded, tryNativeInstall, canTriggerNativeInstall, hideInstallUiForNativeApp, showInstallGuide, isIosNonSafariBrowser } from "./pwa-install.js?v=2026.10.26.165";
-import { initAppUpdateCheck } from "./pwa-update.js?v=2026.10.26.165";
+} from "./passenger-verification.js?v=2026.10.26.166";
+import { pickPhotoFromCamera, pickPhotoFromGallery, pickPhotoWithSourceChoice, compressDataUrlFromFile } from "./camera-capture.js?v=2026.10.26.166";
+import { remindInstallIfNeeded, renderInstallReminderBanner, isPwaInstalled, isIOS, isIosStandalonePwa, canReceiveBackgroundWebPush, initIOSInstallBanner, showIOSInstallBannerIfNeeded, tryNativeInstall, canTriggerNativeInstall, hideInstallUiForNativeApp, showInstallGuide, isIosNonSafariBrowser } from "./pwa-install.js?v=2026.10.26.166";
+import { initAppUpdateCheck } from "./pwa-update.js?v=2026.10.26.166";
 
-import { initFcmPush, initAndroidFcmPush, isAndroidFcmConfigured, ensureAndroidTripWakePermissions, hasSavedWebPushToken, initClosedSessionPushReceiver, refreshAndroidNativePermission, openAndroidNotificationSettings, hasAndroidFcmToken, pingMyPushFromClient, bootWebPushServiceWorker, getThisDevicePushTarget, ensureAndroidPushToken, beginAndroidNotificationPermissionRequest, finishAndroidPermissionRequest, registerAndroidPushNow, prefetchAndroidFcmToken, getAndroidPushRegisterState, resetAndroidPushRegisterFailure, healThisDevicePushToken, verifyThisDevicePushOnServer, checkPushTripStillAvailable, isStalePushTripType, getAndroidPushDiagnostic } from "./fcm-push.js?v=2026.10.26.165";
+import { initFcmPush, initAndroidFcmPush, isAndroidFcmConfigured, ensureAndroidTripWakePermissions, hasSavedWebPushToken, initClosedSessionPushReceiver, refreshAndroidNativePermission, openAndroidNotificationSettings, hasAndroidFcmToken, pingMyPushFromClient, bootWebPushServiceWorker, getThisDevicePushTarget, ensureAndroidPushToken, beginAndroidNotificationPermissionRequest, finishAndroidPermissionRequest, registerAndroidPushNow, prefetchAndroidFcmToken, getAndroidPushRegisterState, resetAndroidPushRegisterFailure, healThisDevicePushToken, verifyThisDevicePushOnServer, checkPushTripStillAvailable, isStalePushTripType, getAndroidPushDiagnostic } from "./fcm-push.js?v=2026.10.26.166";
 import {
     initCrashReporting, showSuggestionModal, showBugReportModal,
     isAppFeedbackAlert, renderAppFeedbackCard
-} from "./feedback.js?v=2026.10.26.165";
+} from "./feedback.js?v=2026.10.26.166";
 import {
     buildUserGreeting, isBirthdayToday, canUseBirthdayFreeTrip,
     isDriverBirthdayNoCommission, getBirthdayCelebrationMessage, getHondurasHoliday,
     getBirthdayBannerDetail, getFirstName, getGenderedBirthdayWord, getHondurasDateParts,
     getClientTripHeadline, getHonduranCompanionTerm
-} from "./greetings.js?v=2026.10.26.165";
+} from "./greetings.js?v=2026.10.26.166";
 import {
     normalizeServiceType, getServiceMeta, calculateServiceFare, calculateFreightFare, formatFreightFareBreakdown,
     driverCanServeTrip, driverTripMismatchMessage,
@@ -202,13 +202,13 @@ import {
     getDisabledServiceTypesForCity, normalizeDisabledServicesByCity, countCitiesWithDisabledServices,
     isMalePassengerMotoRideBlocked, firstAllowedPassengerTripType, DECRETO_91_2012_MSG,
     SERVICE_RATE_IDS, SERVICE_RATE_LABELS
-} from "./service-types.js?v=2026.10.26.165";
+} from "./service-types.js?v=2026.10.26.166";
 import {
     rideCategoryLabel, categoryAvailability, rideCategoryPresenceFields, RIDE_CATEGORY_IDS,
     registeredCardFlags, supplyCardFlags, rideCardIsOff, firstSelectableCard, RIDE_CARD_IDS,
     categoryUpliftKey, applyCategoryUplift, resolveCategoryUplifts,
     CATEGORY_UPLIFT_IDS, CATEGORY_UPLIFT_LABELS
-} from "./ride-category-offer.js?v=2026.10.26.165";
+} from "./ride-category-offer.js?v=2026.10.26.166";
 import {
     bookingPrimaryAction,
     serviceStepCopy,
@@ -218,15 +218,15 @@ import {
     shouldQuoteRouteNow,
     scrollDeltaToReveal,
 } from "./booking-primary-action.mjs?v=2026.10.26.104";
-import { extraStopsSurcharge } from "./extra-stops-fare.js?v=2026.10.26.165";
-import { isStoreOrderTrip, isDeliveryTrip, getDeliveryStoreName, getDeliveryRecipientName, getDeliveryStageMeta, getDeliveryChatMessages, getDefaultDeliveryChatChannel, buildDeliveryDualChatTabsHtml, storeOfferBadgesHtml, storeCollectHtml, storeAcceptedPanelHtml, openCancelConfirmModal, STORE_TRIP_CSS, isZoneBillingTrip } from "./store-trip-ui.js?v=2026.10.26.165";
-import { canClientCancelTrip, cancelFailureMessage } from "./cancel-trip.js?v=2026.10.26.165";
-import { firestoreLoadMessage } from "./firestore-errors.js?v=2026.10.26.165";
-import { createTripCloud, plainTripValue, mergeOfferDocs, driverPollDecision } from "./trip-cloud.js?v=2026.10.26.165";
-import { shouldPaintDriverTripRoute } from "./route-paint-guard.js?v=2026.10.26.165";
-import { createNearbyCloud, mergeDriverLocations } from "./nearby-cloud.js?v=2026.10.26.165";
+import { extraStopsSurcharge } from "./extra-stops-fare.js?v=2026.10.26.166";
+import { isStoreOrderTrip, isDeliveryTrip, getDeliveryStoreName, getDeliveryRecipientName, getDeliveryStageMeta, getDeliveryChatMessages, getDefaultDeliveryChatChannel, buildDeliveryDualChatTabsHtml, storeOfferBadgesHtml, storeCollectHtml, storeAcceptedPanelHtml, openCancelConfirmModal, STORE_TRIP_CSS, isZoneBillingTrip } from "./store-trip-ui.js?v=2026.10.26.166";
+import { canClientCancelTrip, cancelFailureMessage } from "./cancel-trip.js?v=2026.10.26.166";
+import { firestoreLoadMessage } from "./firestore-errors.js?v=2026.10.26.166";
+import { createTripCloud, plainTripValue, mergeOfferDocs, driverPollDecision } from "./trip-cloud.js?v=2026.10.26.166";
+import { shouldPaintDriverTripRoute } from "./route-paint-guard.js?v=2026.10.26.166";
+import { createNearbyCloud, mergeDriverLocations } from "./nearby-cloud.js?v=2026.10.26.166";
 window.shouldPaintDriverTripRoute = shouldPaintDriverTripRoute;
-import { createVerificationCloud } from "./verification-cloud.js?v=2026.10.26.165";
+import { createVerificationCloud } from "./verification-cloud.js?v=2026.10.26.166";
 window.openCancelConfirmModal = openCancelConfirmModal;
 window.isStoreOrderTrip = isStoreOrderTrip;
 window.isDeliveryTrip = isDeliveryTrip;
@@ -251,23 +251,23 @@ import {
     planNextStoreDeliveryOffer,
     storeExclusiveTurnBadgeHtml,
     usesTimedExclusiveOffer
-} from "./store-delivery-rotation.js?v=2026.10.26.165";
+} from "./store-delivery-rotation.js?v=2026.10.26.166";
 window.isStoreDeliveryTrip = isStoreDeliveryTrip;
 window.rankDriversForStoreDelivery = rankDriversForStoreDelivery;
 window.planNextStoreDeliveryOffer = planNextStoreDeliveryOffer;
 window.isStoreOfferExclusiveActive = isStoreOfferExclusiveActive;
 window.getStoreOfferRemainingSec = getStoreOfferRemainingSec;
 window.storeExclusiveTurnBadgeHtml = storeExclusiveTurnBadgeHtml;
-import { tripCommissionInfo, commissionBreakdownHtml, commissionLineText, hasServerCommission, TRIP_COMMISSION_CSS } from "./trip-commission-view.js?v=2026.10.26.165";
+import { tripCommissionInfo, commissionBreakdownHtml, commissionLineText, hasServerCommission, TRIP_COMMISSION_CSS } from "./trip-commission-view.js?v=2026.10.26.166";
 import {
     resolveServiceAvailability, countOnlineByVehicle, normalizeAvailabilityConfig, getServiceCustomMessage,
     unavailableMessage, AVAIL_SERVICES
-} from "./service-availability.js?v=2026.10.26.165";
-import * as HrAvail from "./service-availability.js?v=2026.10.26.165";
+} from "./service-availability.js?v=2026.10.26.166";
+import * as HrAvail from "./service-availability.js?v=2026.10.26.166";
 import {
     tripWaitChipHtml, sortDriverOffers, isLongWaitPriority, learnClockFromTripSnap,
     injectWaitChipCss, startWaitTicker
-} from "./trip-wait.js?v=2026.10.26.165";
+} from "./trip-wait.js?v=2026.10.26.166";
 import {
     scheduledForMs as schedUiMs,
     formatClock as schedFormatClock,
@@ -289,12 +289,12 @@ import {
     companionVisibility as schedCompanionVisibility,
     isLocking as schedIsLocking,
     ANDROID_NAV as SCHED_ANDROID_NAV
-} from "./scheduled-trip-driver-ui.js?v=2026.10.26.165";
+} from "./scheduled-trip-driver-ui.js?v=2026.10.26.166";
 import {
     isWaitingScheduledTrip,
     pickWaitingScheduledTrip,
     WAITING_LOCK_TOAST
-} from "./scheduled-trip-client-lock.js?v=2026.10.26.165";
+} from "./scheduled-trip-client-lock.js?v=2026.10.26.166";
 import "./passenger-waiting-lock.js?v=2026.10.26.104";
 try { injectWaitChipCss(); startWaitTicker(); } catch (_) {}
 try {
@@ -312,55 +312,55 @@ import {
     applyActiveVehicleToProfile, enrichDriverForVerificationDisplay, buildDriverApprovalFields,
     removeVehicleById, vehicleDupKey, buildVehicleLabel, driverHasPendingVehicleVerification,
     buildDriverVehicleUpdateFields
-} from "./driver-vehicles-v2.js?v=2026.10.26.165";
-import { comfortReviewHtml, normalizeCutoffs } from "./vehicle-categories.js?v=2026.10.26.165";
+} from "./driver-vehicles-v2.js?v=2026.10.26.166";
+import { comfortReviewHtml, normalizeCutoffs } from "./vehicle-categories.js?v=2026.10.26.166";
 import {
     openDriverVehicleWizard, closeDriverVehicleWizard, maybeShowVehicleUpdateNotice,
     renderRideCutoffAdmin, readRideCutoffForm, ensureCss as ensureVehicleWizardCss,
     buildApprovedComfortPatch
-} from "./driver-vehicle-wizard.js?v=2026.10.26.165";
+} from "./driver-vehicle-wizard.js?v=2026.10.26.166";
 import {
     applyFixedRouteFareToPrice, getFixedFaresConfig, setFixedFaresConfig,
     normalizeFixedFaresConfig, normalizePlace, normalizeRoute,
     makePlaceId, makeRouteId, DEFAULT_FIXED_FARES_CONFIG, getComayaguaMinFare
-} from "./route-fixed-fares.js?v=2026.10.26.165";
+} from "./route-fixed-fares.js?v=2026.10.26.166";
 import {
     setCommissionFreeDayConfig, getCommissionFreeDayConfig, normalizeCommissionFreeDayConfig,
     isCommissionFreeDayActive, getCommissionFreeDayStatusText, getRotatingFreeWeekdayLabel,
     getNextWeekFreeWeekdayLabel, isCityInCommissionFreeDayProgram, resolveZoneIdForCommission,
     getDriverFreeWeekdayLabel, getDriverNextWeekFreeWeekdayLabel, isDriverFreeCommissionDayToday,
     resolveDriverIdForCommission
-} from "./commission-free-day.js?v=2026.10.26.165";
+} from "./commission-free-day.js?v=2026.10.26.166";
 import {
     analyzeTrafficFromRoute, buildRouteConditions, getRouteConditions,
     formatConditionsSummary, formatConditionsNote, getAdjustedDurationMinutes
-} from "./route-conditions.js?v=2026.10.26.165";
-import { initTheme, toggleTheme } from "./theme.js?v=2026.10.26.165";
-import { initRoleMenu, onRoleProfileReady, getTrustedStaffRole } from "./role-menu.js?v=2026.10.26.165";
-import { openAccountDeletion, openPrivacyAndAccount } from "./account-deletion-ui.js?v=2026.10.26.165";
-import { showLocationDisclosure, hasLocationDisclosure } from "./location-disclosure.js?v=2026.10.26.165";
-import { formatLempiras } from "./money-format.js?v=2026.10.26.165";
-import { displayPersonName } from "./display-name.js?v=2026.10.26.165";
+} from "./route-conditions.js?v=2026.10.26.166";
+import { initTheme, toggleTheme } from "./theme.js?v=2026.10.26.166";
+import { initRoleMenu, onRoleProfileReady, getTrustedStaffRole } from "./role-menu.js?v=2026.10.26.166";
+import { openAccountDeletion, openPrivacyAndAccount } from "./account-deletion-ui.js?v=2026.10.26.166";
+import { showLocationDisclosure, hasLocationDisclosure } from "./location-disclosure.js?v=2026.10.26.166";
+import { formatLempiras } from "./money-format.js?v=2026.10.26.166";
+import { displayPersonName } from "./display-name.js?v=2026.10.26.166";
 import {
     startDemandHeatmapListener, stopDemandHeatmapListener, refreshDemandHeatmapFromCache
-} from "./demand-heatmap.js?v=2026.10.26.165";
+} from "./demand-heatmap.js?v=2026.10.26.166";
 import {
     startOpsFleetMapListener, stopOpsFleetMapListener, refreshOpsFleetMapFromCache,
     pruneGhostFleetMarkers, mergeFleetFromApprovedDrivers, mergeFleetLocations,
     getFleetActiveTripForDriver, removeFleetDriverMarker
-} from "./ops-fleet-map.js?v=2026.10.26.165";
+} from "./ops-fleet-map.js?v=2026.10.26.166";
 import {
     syncLiveTripKeepalive,
     registerLiveTripGpsPulse,
-} from "./live-trip-keepalive.js?v=2026.10.26.165";
-import { isCapacitorNative, isCapacitorAndroid, markCapacitorBodyClasses } from "./capacitor-native.js?v=2026.10.26.165";
+} from "./live-trip-keepalive.js?v=2026.10.26.166";
+import { isCapacitorNative, isCapacitorAndroid, markCapacitorBodyClasses } from "./capacitor-native.js?v=2026.10.26.166";
 import {
     saveUserLogin, clearDriverLogin, loadDriverLogin,
     markSkipDriverAutoLogin, shouldSkipDriverAutoLogin, restoreDriverLoginForm,
     markKeepSession, clearKeepSession, shouldKeepSession,
     markDriverWantedOnline, clearDriverWantedOnline, shouldResumeDriverOnline,
     driverOnlinePreferenceUnset
-} from "./driver-session.js?v=2026.10.26.165";
+} from "./driver-session.js?v=2026.10.26.166";
 import {
     startAndroidSessionKeepalive,
     stopAndroidSessionKeepalive,
@@ -369,7 +369,7 @@ import {
     syncAndroidLiveTripKeepalive,
     bindSessionKeepaliveResume,
     showDriverBackgroundModeModal,
-} from "./session-keepalive.js?v=2026.10.26.165";
+} from "./session-keepalive.js?v=2026.10.26.166";
 
 
 // —— Boot splash: quitar lo antes posible (si un init falla, la UI no debe quedarse colgada)
@@ -460,32 +460,32 @@ const startOpsMapListeners = () => {
     );
     startOpsFleetMapListener(db, appId);
 };
-import { initSozinCopyright, getSozinCopyrightHtml, SOZIN_OWNER, SOZIN_COPYRIGHT_LINE } from "./brand.js?v=2026.10.26.165";
+import { initSozinCopyright, getSozinCopyrightHtml, SOZIN_OWNER, SOZIN_COPYRIGHT_LINE } from "./brand.js?v=2026.10.26.166";
 import {
     getAuthHeroHtml, getAuthCardShell, syncAuthHeroLogos, applyAuthRoleUi
-} from "./auth-ui.js?v=2026.10.26.165";
+} from "./auth-ui.js?v=2026.10.26.166";
 import {
     validateRegistrationAge, isClientTripEligible, isDriverOperationEligible,
     calculateAge, normalizeBirthDate
-} from "./age-verification.js?v=2026.10.26.165";
-import { createVerificationAlert } from "./verification-alerts.js?v=2026.10.26.165";
+} from "./age-verification.js?v=2026.10.26.166";
+import { createVerificationAlert } from "./verification-alerts.js?v=2026.10.26.166";
 import {
     DELIVERY_CATEGORIES, buildTripOptionsFromUI, validateTripOptions,
     formatDriverEtaMessage, getDeliverySlaText, getFavoriteKeys, getFavoriteLabels,
     initTripScheduleUI, updateTripScheduleLabels, setTripScheduleMode,
     getScheduleServiceCopy,
-} from "./trip-experience.js?v=2026.10.26.165";
-import { mountDeliveryWizard, resetDeliveryWizard } from "./delivery-wizard.js?v=2026.10.26.165";
-import { planCancellationNotice } from "./cancel-notice.js?v=2026.10.26.165";
+} from "./trip-experience.js?v=2026.10.26.166";
+import { mountDeliveryWizard, resetDeliveryWizard } from "./delivery-wizard.js?v=2026.10.26.166";
+import { planCancellationNotice } from "./cancel-notice.js?v=2026.10.26.166";
 import {
     getSupportWhatsAppUrl, createSupportTicket, createQuickWeirdReport,
     fetchOpenSupportTickets, resolveSupportTicket,
-} from "./support-tickets.js?v=2026.10.26.165";
-import { initPromotions, getBestClaimedPromoForTrip, resetPromoStripSessionDismiss } from "./promotions.js?v=2026.10.26.165";
+} from "./support-tickets.js?v=2026.10.26.166";
+import { initPromotions, getBestClaimedPromoForTrip, resetPromoStripSessionDismiss } from "./promotions.js?v=2026.10.26.166";
 
-import { initPassengerHome, syncPassengerHomeForRole, showPassengerHomeMenu } from "./passenger-home.js?v=2026.10.26.165";
-import { showDriverSleepGuide, maybeRemindDriverSleepGuide } from "./driver-sleep-guide.js?v=2026.10.26.165";
-import { openGuestForm, guestCreate, claimGuestRequests, getGuestContact } from "./guest-checkout.js?v=2026.10.26.165";
+import { initPassengerHome, syncPassengerHomeForRole, showPassengerHomeMenu } from "./passenger-home.js?v=2026.10.26.166";
+import { showDriverSleepGuide, maybeRemindDriverSleepGuide } from "./driver-sleep-guide.js?v=2026.10.26.166";
+import { openGuestForm, guestCreate, claimGuestRequests, getGuestContact } from "./guest-checkout.js?v=2026.10.26.166";
 
 // ==================== CONFIRMACIÓN IN-APP (reemplaza window.confirm nativo) ====================
 // En el APK (Android WebView) el confirm() nativo bloquea el hilo JS y a veces se queda pegado.
@@ -7040,7 +7040,10 @@ if (document.readyState === 'loading') {
                 && (document.hidden || document.visibilityState === 'hidden');
             // Un solo tono de oferta (no desbloquear calentando todos los archivos custom)
             if (!inBackground) {
-                try { window.playDriverTripOfferSound?.(); } catch (_) {}
+                try {
+                    const tone = window.HonduTones?.toneEventForTrip?.(t) || 'driver_offer';
+                    window.playEventNotificationTone?.(tone) || window.playDriverTripOfferSound?.();
+                } catch (_) {}
             }
             try {
                 if (typeof window.triggerSuperTripVibration === 'function') {
@@ -7131,7 +7134,10 @@ if (document.readyState === 'loading') {
                     const key = getDriverOfferAlertKey(top);
                     if (window._driverOfferWakeKey !== key) {
                         window._driverOfferWakeKey = key;
-                        try { window.playDriverTripOfferSound?.(); } catch (_) {}
+                        try {
+                            const tone = window.HonduTones?.toneEventForTrip?.(top) || 'driver_offer';
+                            window.playEventNotificationTone?.(tone) || window.playDriverTripOfferSound?.();
+                        } catch (_) {}
                         window.showToast?.('Hay una carrera esperándote', 'warning');
                     }
                 }
@@ -9493,7 +9499,7 @@ if (document.readyState === 'loading') {
             if (countEl) {
                 countEl.textContent = singleOffer
                     ? 'Conductor disponible — acepta si te convence el precio'
-                    : `${offers.length} conductores te ofrecieron — el más cercano primero`;
+                    : `${offers.length} ofertas recibidas`;
             }
 
             // No rearmar el DOM (ni reabrir teclado) si las ofertas no cambiaron de forma relevante.
@@ -9508,7 +9514,8 @@ if (document.readyState === 'loading') {
                     if (!sub) return;
                     const ratingValue = Number(b.rating || 5).toFixed(1);
                     const distLabel = b.distanceKm != null ? `${parseFloat(b.distanceKm).toFixed(1)} km` : '';
-                    sub.textContent = `${ratingValue} ★${distLabel ? ` · ${distLabel}` : ''}`;
+                    const vehicleLabel = b.vehicleType ? String(b.vehicleType) : '';
+                    sub.textContent = `${ratingValue} ★${distLabel ? ` · ${distLabel}` : ''}${vehicleLabel ? ` · ${vehicleLabel}` : ''}`;
                 });
                 if (moreEl) {
                     if (viewers.length > 0) {
@@ -9532,7 +9539,10 @@ if (document.readyState === 'loading') {
                 const photo = escapeViewerText(b.photo || '/icons/placeholder-avatar.svg');
                 const ratingValue = Number(b.rating || 5).toFixed(1);
                 const distLabel = b.distanceKm != null ? `${parseFloat(b.distanceKm).toFixed(1)} km` : '';
-                const closestTag = idx === 0 ? '<span class="passenger-offer-tag">Más cercano</span>' : '';
+                const anyDistance = offers.some((offer) => offer.distanceKm != null && Number.isFinite(Number(offer.distanceKm)));
+                const closestTag = idx === 0
+                    ? `<span class="passenger-offer-tag">${anyDistance && b.distanceKm != null ? 'Más cercano' : 'Mejor precio'}</span>`
+                    : '';
                 const driverOffer = parseFloat(b.price);
                 const sentCounter = canNegotiateTrip && b.passengerCounterPrice != null ? parseFloat(b.passengerCounterPrice) : null;
                 const counterAlreadySent = sentCounter != null && !Number.isNaN(sentCounter);
@@ -9609,7 +9619,7 @@ if (document.readyState === 'loading') {
                                  onerror="this.src='/icons/placeholder-avatar.svg'">
                             <div class="passenger-offer-meta">
                                 <p class="passenger-offer-name">${firstName} ${closestTag}</p>
-                                <p class="passenger-offer-sub">${ratingValue} ★${distLabel ? ` · ${distLabel}` : ''}</p>
+                                <p class="passenger-offer-sub">${ratingValue} ★${distLabel ? ` · ${distLabel}` : ''}${b.vehicleType ? ` · ${escapeViewerText(String(b.vehicleType))}` : ''}</p>
                                 ${listedTag}
                                 ${driverOfferLine}
                             </div>
@@ -9775,6 +9785,8 @@ if (document.readyState === 'loading') {
             if (open) {
                 const inp = document.getElementById(`${p}neg-price-${tripId}`);
                 inp?.focus?.();
+                const row = inp?.closest?.('.driver-offer-kbd-inner') || drawer;
+                try { row?.scrollIntoView?.({ block: 'center', behavior: 'smooth' }); } catch (_) {}
             }
         };
 
@@ -12616,9 +12628,13 @@ if (document.readyState === 'loading') {
                                 rating,
                                 vehicleType: vType,
                                 plate: activeVehicle?.vehicle?.plate || null,
+                                photo: window.userProfile?.photo || null,
+                                phone: normalizeHondurasPhone(window.userProfile?.phone) || '',
+                                vehicle: activeVehicle?.vehicle || window.userProfile?.vehicle || null,
+                                distanceKm: getLiveDriverPickupKm(cloudTrip),
                             });
                             window.showToast(`Oferta de ${formatLempiras(newPrice)} enviada. El pasajero elige con quién irse.`, 'success');
-                            window.noteDriverOfferBidSent?.(tripId, t);
+                            window.noteDriverOfferBidSent?.(tripId, cloudTrip);
                             if (btnEl) {
                                 btnEl.disabled = false;
                                 btnEl.innerHTML = btnEl.dataset.origHtml || btnEl.innerHTML;
@@ -13603,6 +13619,11 @@ if (document.readyState === 'loading') {
             if (window.hrTripCloud?.enabled?.()) {
                 const pullCloudOffers = async () => {
                     if (document.hidden) return;
+                    const mine = await window.hrTripCloud.listMine?.().catch(() => []);
+                    const assigned = (mine || []).find((trip) => trip?.driverId === currentUser?.uid && ['accepted', 'in_progress'].includes(trip.status));
+                    if (assigned && !(activeTrip && activeTrip.id === assigned.id && ['accepted', 'in_progress'].includes(activeTrip.status))) {
+                        window.processActiveTripUpdate?.({ ...assigned, id: assigned.id });
+                    }
                     const cloudTrips = await window.hrTripCloud.listPending();
                     if (!cloudTrips.length && !window._driverLastTripSnap) return;
                     const merged = mergeOfferDocs(window._driverLastTripSnap?.docs || [], cloudTrips);
@@ -36539,7 +36560,7 @@ function handleFirestoreError(e, fallbackMsg = 'Ocurrió un error. Intenta de nu
                         : 'Esperando respuesta de conductores';
                     subLine = 'Enviaste una contraoferta: el conductor debe aceptarla (tú no puedes aceptar la tuya).';
                 } else {
-                    statusLine = offers.length === 1 ? `${name} te ofreció un precio` : `${offers.length} conductores te ofrecieron`;
+                    statusLine = offers.length === 1 ? `${name} te ofreció un precio` : `${offers.length} ofertas recibidas`;
                     subLine = canNegotiateTrip
                         ? 'Acepta su precio, rechaza o propón otro (el conductor decide si acepta tu precio).'
                         : 'Regateo desactivado: acepta su precio o rechaza.';
@@ -36862,6 +36883,18 @@ function handleFirestoreError(e, fallbackMsg = 'Ocurrió un error. Intenta de nu
         window.declineDriverBid = async (tripId, driverId) => {
             if (!tripId || !driverId || !currentUser) return;
             try {
+                if (window.hrTripCloud?.enabled?.()) {
+                    try {
+                        const cloudTrip = await window.hrTripCloud.get(tripId);
+                        if (cloudTrip?.backend === 'd1') {
+                            await window.hrTripCloud.declineBid(tripId, driverId);
+                            window.showToast('Oferta rechazada. El conductor puede enviarte una mejor.', 'success');
+                            return;
+                        }
+                    } catch (cloudErr) {
+                        if (cloudErr?.status && cloudErr.status !== 404) throw cloudErr;
+                    }
+                }
                 const tripRef = doc(db, 'artifacts', appId, 'public', 'data', 'trips', tripId);
                 const snap = await getDoc(tripRef);
                 if (!snap.exists()) return;

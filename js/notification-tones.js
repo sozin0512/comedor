@@ -57,6 +57,10 @@ export const TONE_EVENTS = [
     },
     { id: 'staff_trip', label: 'Staff · viaje nuevo', desc: 'Admin / supervisor: viaje pendiente' },
     { id: 'freight', label: 'Flete / carga', desc: 'Alertas de flete o paila' },
+    { id: 'moto_offer', label: 'Conductor · viaje en moto', desc: 'Oferta de viaje en moto' },
+    { id: 'delivery_offer', label: 'Conductor · envío', desc: 'Envío o mandado, no pedido de tienda' },
+    { id: 'store_delivery_offer', label: 'Conductor · pedido de tienda', desc: 'Entrega de restaurante o tienda' },
+    { id: 'tow_offer', label: 'Conductor · grúa', desc: 'Viaje de grúa o remolque' },
     { id: 'deposit', label: 'Depósito / plazo', desc: 'Recordatorios y bloqueos de depósito' },
     {
         id: 'store_order',
@@ -259,6 +263,10 @@ const DEFAULT_MAP_WEB = {
     passenger_arrived: 'accepted_fanfare',
     staff_trip: 'staff_dispatch',
     freight: 'freight_horn',
+    moto_offer: 'trip_offer_rise',
+    delivery_offer: 'trip_offer_rise',
+    store_delivery_offer: 'trip_offer_rise',
+    tow_offer: 'trip_offer_rise',
     deposit: 'deposit_warn',
     store_order: 'store_cash_ring',
     store_order_update: 'web_chime'
@@ -277,6 +285,10 @@ const DEFAULT_MAP_NATIVE = {
     passenger_arrived: 'accepted_fanfare',
     staff_trip: 'staff_dispatch',
     freight: 'freight_horn',
+    moto_offer: 'native_siren',
+    delivery_offer: 'native_siren',
+    store_delivery_offer: 'native_siren',
+    tow_offer: 'native_siren',
     deposit: 'deposit_warn',
     store_order: 'store_cash_ring',
     store_order_update: 'native_pulse'
@@ -722,12 +734,50 @@ return {
     };
 }
 
+const SERVICE_TONE_FALLBACK = new Set([
+    'moto_offer', 'delivery_offer', 'store_delivery_offer', 'tow_offer', 'trip_price_boost'
+]);
+
+function rawToneAssignment(eventId, platform) {
+    try {
+        const raw = localStorage.getItem(PREFS_KEY);
+        if (!raw) return '';
+        const parsed = JSON.parse(raw);
+        return String(parsed?.[platform]?.[eventId] || parsed?.[eventId] || '');
+    } catch (_) {
+        return '';
+    }
+}
+
+export function toneEventForTrip(trip = {}, { boost = false } = {}) {
+    if (boost) return 'trip_price_boost';
+    const store = trip.storeOrder === true
+        || trip.storeOrder === 'true'
+        || trip.storeTrip === true
+        || trip.storeTrip === 'true'
+        || trip.isStoreDelivery === true
+        || !!(trip.storeOrderId || trip.storeId || trip.deliveryDetails?.storeId);
+    if (store) return 'store_delivery_offer';
+    const svc = String(trip.serviceType || 'auto').toLowerCase();
+    if (svc === 'moto') return 'moto_offer';
+    if (svc === 'delivery') return 'delivery_offer';
+    if (svc === 'freight' || svc === 'flete' || svc === 'flete_paila' || svc === 'flete_camion' || String(svc).startsWith('flete')) return 'freight';
+    if (svc === 'tow' || svc === 'grua' || svc === 'remolque') return 'tow_offer';
+    return 'driver_offer';
+}
+
 export function getEventToneId(eventId, platform = platformKey()) {
     const prefs = loadTonePrefs();
     const map = prefs[platform] || defaultMapForPlatform(platform);
+    if (SERVICE_TONE_FALLBACK.has(eventId)) {
+        const assigned = rawToneAssignment(eventId, platform);
+        const builtIn = defaultMapForPlatform(platform)[eventId];
+        if (!assigned || assigned === builtIn) return getEventToneId('driver_offer', platform);
+    }
     const id = map[eventId] || defaultMapForPlatform(platform)[eventId] || 'soft_ding';
     const tone = getToneById(id);
     if (tone && !(tone.url && brokenToneUrls.has(tone.url))) return id;
+    if (SERVICE_TONE_FALLBACK.has(eventId)) return getEventToneId('driver_offer', platform);
     // Tono borrado o con archivo que no carga: el de fábrica para este evento.
     const fallback = defaultMapForPlatform(platform)[eventId] || 'soft_ding';
     const fbTone = getToneById(fallback);
@@ -1089,10 +1139,14 @@ export function resolveToneEventFromPush(data = {}) {
     }
     if (type === 'chat' || data.openChat === 'true' || tag.startsWith('chat-')) return 'chat';
     if (type === 'freight_trip_alert' || tag.startsWith('freight-')) return 'freight';
+    if (data.serviceType) {
+        const byService = toneEventForTrip(data);
+        if (byService !== 'driver_offer' && (type === 'trip_offer' || type === 'ride_demand_alert' || !type)) return byService;
+    }
     if (type === 'ride_demand_alert' || tag.startsWith('ride-demand-')) return 'ride_demand';
     if (type === 'new_trip_staff' || tag.startsWith('staff-trip-')) return 'staff_trip';
-    if (type === 'trip_offer' || tag.startsWith('trip-offer-')) return 'driver_offer';
-    if (type === 'trip_price_boost' || tag.startsWith('trip-price-boost-') || tag.startsWith('trip-boost-')) return 'driver_offer';
+    if (type === 'trip_offer' || tag.startsWith('trip-offer-')) return toneEventForTrip(data);
+    if (type === 'trip_price_boost' || tag.startsWith('trip-price-boost-') || tag.startsWith('trip-boost-')) return 'trip_price_boost';
     if (type === 'passenger_counter' || tag.startsWith('passenger-counter-')) return 'passenger_counter';
     if (type === 'driver_bid' || tag.startsWith('driver-bid-')) return 'passenger_offer';
     if (type === 'staff_created_trip' || tag.startsWith('staff-created-')) return 'passenger_waiting';
@@ -1178,6 +1232,7 @@ export function installNotificationTonesApi() {
         saveTonePrefs,
         getEventToneId,
         resolveToneEventFromPush,
+        toneEventForTrip,
         getPlatformToneLabel,
         unlock: unlockNotificationTones,
         isUnlocked: isNotificationAudioUnlocked,

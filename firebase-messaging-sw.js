@@ -1,4 +1,4 @@
-const HR_SW_VERSION = '2026.10.26.165';
+const HR_SW_VERSION = '2026.10.26.166';
 /* HonduRaite — Service Worker de Web Push.
  *
  * No inicializar firebase.messaging() aquí: el SDK registra su propio
@@ -26,6 +26,33 @@ function parsePushPayload(event) {
         }
     } catch (_) {}
     return {};
+}
+
+function hrToneEventFromPush(data) {
+    const known = {
+        moto_offer: 1, delivery_offer: 1, store_delivery_offer: 1, tow_offer: 1,
+        freight: 1, trip_price_boost: 1, staff_trip: 1, store_order: 1, driver_offer: 1
+    };
+    if (data && data.toneEvent && known[data.toneEvent]) return String(data.toneEvent);
+    const type = String((data && data.type) || '');
+    const tag = String((data && data.tag) || '');
+    if (type === 'trip_price_boost' || tag.indexOf('trip-price-boost-') === 0 || tag.indexOf('trip-boost-') === 0) {
+        return 'trip_price_boost';
+    }
+    if (type === 'freight_trip_alert' || tag.indexOf('freight-') === 0) return 'freight';
+    if (type === 'new_trip_staff' || tag.indexOf('staff-trip-') === 0) return 'staff_trip';
+    if (type === 'store_order' || tag.indexOf('store-order-') === 0) return 'store_order';
+    if (type === 'trip_offer' || tag.indexOf('trip-offer-') === 0) {
+        const store = data && (data.storeOrder === 'true' || data.storeTrip === 'true');
+        if (store) return 'store_delivery_offer';
+        const svc = String((data && data.serviceType) || '').toLowerCase();
+        if (svc === 'moto') return 'moto_offer';
+        if (svc === 'delivery') return 'delivery_offer';
+        if (svc === 'freight' || svc === 'flete' || svc.indexOf('flete') === 0) return 'freight';
+        if (svc === 'tow' || svc === 'grua' || svc === 'remolque') return 'tow_offer';
+        return 'driver_offer';
+    }
+    return (data && data.toneEvent) || null;
 }
 
 function isIosSw() {
@@ -127,7 +154,8 @@ function presentHonduNotification(payload) {
             tag,
             amount: data.amount || '',
             serviceType: data.serviceType || '',
-            toneEvent: data.toneEvent || null
+            storeOrder: data.storeOrder || '',
+            toneEvent: hrToneEventFromPush(data)
         }
     };
 
@@ -257,7 +285,7 @@ self.addEventListener('notificationclick', (event) => {
                     notifType: type,
                     tag,
                     playTone: true,
-                    toneEvent: data.toneEvent || null,
+                    toneEvent: hrToneEventFromPush(data),
                     pushData: data
                 });
                 if ('focus' in client) return client.focus();

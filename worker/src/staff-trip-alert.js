@@ -25,6 +25,7 @@ export function staffTripPush(tripId, trip = {}) {
         body: `${price} · ${originShort || 'Ubicación'}`,
         data: {
             type: 'new_trip_staff',
+            toneEvent: 'staff_trip',
             tripId,
             serviceType: trip.serviceType || '',
             tag: `staff-trip-${tripId}`,

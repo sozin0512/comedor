@@ -13,6 +13,7 @@ test('el aviso de staff usa el mismo texto que la función vieja', () => {
     assert.equal(push.title, '🆕 Flete paila pendiente');
     assert.match(push.body, /^L 400 · /);
     assert.equal(push.data.type, 'new_trip_staff');
+    assert.equal(push.data.toneEvent, 'staff_trip');
     assert.equal(push.data.openAdmin, 'true');
     assert.equal(push.data.tag, 'staff-trip-t1');
 });

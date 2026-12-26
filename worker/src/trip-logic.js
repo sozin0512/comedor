@@ -108,6 +108,16 @@ export function acceptTrip(trip, actor, fields, otherActive, now) {
     next.status = patch.status === 'scheduled' ? 'scheduled' : 'accepted';
     next.driverArrived = false;
     next.acceptedAt = next.acceptedAt || now;
+    next.pin = tripPin(next);
+    const ownBid = trip.driverBids?.[actor.uid];
+    if (ownBid) {
+        next.driverName = next.driverName || ownBid.name || null;
+        next.driverPhone = next.driverPhone || ownBid.phone || null;
+        next.driverPhoto = next.driverPhoto || ownBid.photo || null;
+        next.driverVehicle = next.driverVehicle || ownBid.vehicle || null;
+        next.driverVehicleType = next.driverVehicleType || ownBid.vehicleType || trip.serviceType || 'auto';
+        next.driverRating = next.driverRating || ownBid.rating || '5.0';
+    }
     // El otro viaje puede seguir en Firestore durante el cambio. Si D1 no lo ve, vale lo que dice el conductor.
     next.driverFinishingOtherTrip = !!otherActive || !!patch.driverFinishingOtherTrip;
     next.driverBusyOnTripId = otherActive ? otherActive.id : (patch.driverBusyOnTripId || null);
@@ -228,10 +238,12 @@ export function placeDriverBid(trip, actor, fields, now) {
     bids[actor.uid] = {
         driverId: actor.uid,
         name: String(fields?.name || prev.name || 'Conductor').slice(0, 80),
-        photo: fields?.photo || prev.photo || null,
+        photo: fields?.photo || fields?.driverPhoto || prev.photo || null,
         rating: fields?.rating || prev.rating || '5.0',
         price: check.price,
         vehicleType: fields?.vehicleType || prev.vehicleType || 'auto',
+        vehicle: fields?.vehicle || fields?.driverVehicle || prev.vehicle || null,
+        phone: fields?.phone || fields?.driverPhone || prev.phone || null,
         plate: fields?.plate || prev.plate || null,
         distanceKm: fields?.distanceKm ?? prev.distanceKm ?? null,
         at: prev.at || now,
@@ -266,6 +278,22 @@ export function placePassengerCounter(trip, actor, driverId, price, now) {
     };
 }
 
+function tripPin(trip) {
+    const existing = String(trip?.pin || '').replace(/\D/g, '');
+    if (existing.length === 4) return existing;
+    return String(1000 + Math.floor(Math.random() * 9000));
+}
+
+/** El pasajero rechaza la oferta de un conductor. */
+export function declineDriverBid(trip, actor, driverId, now) {
+    if (!trip || trip.status !== 'pending') throw fail(409, 'failed-precondition', 'Este viaje ya no está disponible.');
+    if (actor?.uid !== trip.clientId) throw fail(403, 'permission-denied', 'Solo el pasajero puede rechazar una oferta.');
+    if (!driverId || !trip.driverBids?.[driverId]) throw fail(404, 'not-found', 'Esa oferta ya no está.');
+    const bids = { ...trip.driverBids };
+    delete bids[driverId];
+    return { ...trip, driverBids: bids, updatedAt: now, backend: 'd1' };
+}
+
 /** El pasajero elige la oferta del conductor. El precio acordado queda en priceNum. */
 export function takeDriverBid(trip, actor, driverId, now) {
     if (!trip || trip.status !== 'pending') throw fail(409, 'failed-precondition', 'Este viaje ya no está disponible.');
@@ -284,9 +312,12 @@ export function takeDriverBid(trip, actor, driverId, now) {
         status: 'accepted',
         driverId,
         driverName: bid.name || null,
+        driverPhone: bid.phone || trip.driverPhone || null,
         driverPhoto: bid.photo || null,
+        driverVehicle: bid.vehicle || trip.driverVehicle || null,
         driverVehicleType: bid.vehicleType || trip.serviceType || 'auto',
         driverRating: bid.rating || '5.0',
+        pin: tripPin(trip),
         priceNum,
         price: `L. ${priceNum}`,
         negotiatedPrice: priceNum,

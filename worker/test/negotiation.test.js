@@ -28,6 +28,8 @@ test('oferta, contraoferta y precio acordado', () => {
     assert.equal(agreed.status, 'accepted');
     assert.equal(agreed.priceNum, 90);
     assert.equal(agreed.driverId, 'drv');
+    assert.equal(String(agreed.pin).length, 4);
+    assert.equal(agreed.driverName, 'Carlos');
 });
 
 test('aceptar no usa la contraoferta de otro conductor ni el precio del cliente', () => {

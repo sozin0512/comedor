@@ -23,6 +23,7 @@ import storeRotation from '../../functions/store-delivery-rotation.js';
 import schedCopy from '../../functions/scheduled-trip-driver-ui.js';
 import rideCategory from '../../functions/ride-category-offer.js';
 import { FsTimestamp } from './firestore-rest.js';
+import { toneEventForTrip } from './tone-event.js';
 
 const { isStoreDeliveryTrip } = storeRotation;
 const { driverQualifiesForCategory } = rideCategory;
@@ -106,6 +107,7 @@ export function pushDataFor(tripId, trip, driverId, storeTrip) {
         openDriver: 'true',
         superVibrate: 'true',
         notifiedBy: 'worker',
+        toneEvent: toneEventForTrip(storeTrip ? { ...trip, storeOrder: true } : trip),
         ...(storeTrip ? { storeOrder: 'true', alertSound: 'nuevo_pedido' } : {}),
     };
 }

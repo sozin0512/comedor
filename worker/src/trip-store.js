@@ -1,4 +1,4 @@
-import { acceptTrip, applyTripPatch, cancelTrip, createTripRecord, fail, newTripId, placeDriverBid, placePassengerCounter, recordTripView, takeDriverBid } from './trip-logic.js';
+import { acceptTrip, applyTripPatch, cancelTrip, createTripRecord, declineDriverBid, fail, newTripId, placeDriverBid, placePassengerCounter, recordTripView, takeDriverBid } from './trip-logic.js';
 
 function rowTrip(row) {
     if (!row?.payload) return null;
@@ -182,6 +182,21 @@ export function createTripStore(d1, opts = {}) {
             const prev = await this.get(id);
             const next = takeDriverBid(prev, actor, driverId, now());
             return save(prev, next);
+        },
+
+        async declineBid(id, actor, driverId) {
+            const prev = await this.get(id);
+            const next = declineDriverBid(prev, actor, driverId, now());
+            return save(prev, next);
+        },
+
+        async listAssigned(driverId) {
+            const res = await d1.prepare(
+                `SELECT payload FROM trips
+                 WHERE driver_id = ? AND status IN ('accepted', 'in_progress', 'scheduled')
+                 ORDER BY updated_at DESC LIMIT 5`
+            ).bind(String(driverId || '')).all();
+            return (res?.results || []).map(rowTrip).filter(Boolean);
         },
 
         async patch(id, actor, fields) {
