@@ -20522,11 +20522,25 @@
             gap: 0.35rem;
             position: sticky;
             bottom: 0;
+            left: 0;
+            right: 0;
             z-index: 4;
             flex-shrink: 0;
+            width: 100%;
             margin-top: 0.1rem;
             padding-top: 0.45rem;
+            overflow: hidden;
             background: linear-gradient(180deg, rgba(255, 255, 255, 0) 0%, #ffffff 32%);
+        }
+        .hr-ofr-waiting {
+            margin: 0;
+            padding: 0.45rem 0.55rem;
+            border-radius: 0.75rem;
+            background: #ecfdf5;
+            color: #047857;
+            font-size: 0.78rem;
+            font-weight: 800;
+            text-align: center;
         }
         html[data-theme="dark"] .uber-vert-actions {
             background: linear-gradient(180deg, rgba(15, 23, 42, 0) 0%, #0f172a 32%);
@@ -20536,13 +20550,20 @@
             border-radius: 0.8rem;
             font-weight: 900;
             font-size: 0.88rem;
-            display: inline-flex;
+            display: flex;
             align-items: center;
             justify-content: center;
             gap: 0.4rem;
             min-height: 2.75rem;
             padding: 0.5rem 0.7rem;
             width: 100%;
+            max-width: 100%;
+            box-sizing: border-box;
+            position: relative;
+            left: auto;
+            right: auto;
+            transform: none;
+            transition: none;
             cursor: pointer;
             -webkit-tap-highlight-color: transparent;
             touch-action: manipulation;
@@ -20719,7 +20740,7 @@
 
         body.capacitor-native .driver-trip-offer-popup-sheet,
         body.capacitor-android .driver-trip-offer-popup-sheet {
-            padding-bottom: max(0.55rem, calc(var(--safe-bottom, env(safe-area-inset-bottom, 0px)) * 0.35 + 0.45rem));
+            padding-bottom: max(48px, calc(var(--safe-bottom, env(safe-area-inset-bottom, 0px)) + 12px));
         }
 
         html[data-theme="dark"] .driver-trip-offer-popup-sheet {
@@ -27690,7 +27711,11 @@ html[data-theme="dark"] .hr-ofr-square { border-color: #f8fafc; }
 #driver-trip-offer-popup, #driver-trip-offer-popup * { font-variant-emoji: text !important; }
 .hr-ofr, .hr-ofr * { letter-spacing: normal; }
 .hr-ofr-price { font-size: 2.4rem !important; white-space: nowrap; }
-body.driver-offer-popup-open .driver-trip-offer-popup-sheet:has(.hr-ofr) { max-height: min(76vh, 40rem) !important; }
+body.driver-offer-popup-open .driver-trip-offer-popup-sheet:has(.hr-ofr) { max-height: min(86vh, 44rem) !important; }
+body.driver-offer-popup-open .driver-trip-offer-popup-sheet.driver-offer-popup-sheet--settled {
+    animation: none !important;
+    transform: none !important;
+}
 .hr-ofr .hr-veh-badge { font-size: 13px !important; padding: 7px 11px !important; text-align: left !important; box-shadow: none !important; border-radius: 12px !important; }
 
 /* ===== Tarjeta «Agregar parada» (v.75): arriba de la pantalla, fuera del panel ===== */
