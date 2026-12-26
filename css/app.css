@@ -9691,6 +9691,50 @@
             margin: 0 0.25rem 0.65rem;
             text-align: left;
         }
+        .passenger-search-tabs {
+            display: flex;
+            gap: 0.35rem;
+            padding: 0.22rem;
+            margin: 0 0 0.7rem;
+            border-radius: 999px;
+            background: rgba(15, 23, 42, 0.08);
+        }
+        .passenger-search-tab {
+            flex: 1 1 0;
+            min-height: 2.35rem;
+            border: 0;
+            border-radius: 999px;
+            background: transparent;
+            color: #334155;
+            font-size: 0.78rem;
+            font-weight: 800;
+        }
+        .passenger-search-tab.is-active {
+            background: #fff;
+            color: #065f46;
+            box-shadow: 0 4px 12px rgba(15, 23, 42, 0.12);
+        }
+        .passenger-search-empty {
+            margin: 0.4rem 0 0.2rem;
+            padding: 0.9rem 0.85rem;
+            border-radius: 1rem;
+            background: rgba(255, 255, 255, 0.08);
+            color: #d1fae5;
+            font-size: 0.82rem;
+            font-weight: 700;
+            line-height: 1.35;
+            text-align: center;
+        }
+        body.hr-search-f .passenger-search-tabs {
+            background: rgba(255, 255, 255, 0.08);
+        }
+        body.hr-search-f .passenger-search-tab {
+            color: #cbd5e1;
+        }
+        body.hr-search-f .passenger-search-tab.is-active {
+            background: #ecfdf5;
+            color: #065f46;
+        }
         .passenger-offers-title {
             font-size: 0.68rem;
             font-weight: 900;

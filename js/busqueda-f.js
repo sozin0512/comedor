@@ -133,11 +133,17 @@
         }
         const boost = document.getElementById('passenger-boost-price-panel');
         const btn = document.getElementById('hr-f-boost-btn');
-        if (btn) btn.classList.toggle('hidden', offerN > 0 || !boost || boost.classList.contains('hidden'));
+        const tab = document.body.classList.contains('passenger-search-tab-ofertas') ? 'ofertas' : 'viendo';
+        const hideBoost = tab === 'ofertas' || !boost;
+        if (btn) btn.classList.toggle('hidden', hideBoost);
+        const actions = document.querySelector('#hr-f-panel .hr-f-actions');
+        if (actions) actions.classList.toggle('hr-f-actions--solo', hideBoost);
+        const title = document.querySelector('#hr-f-panel .hr-f-title');
+        if (title) title.textContent = offerN <= 0 ? 'Buscando conductor…' : (offerN === 1 ? '¡Tienes 1 oferta!' : `¡Tienes ${offerN} ofertas!`);
         const sub = document.getElementById('hr-f-sub');
         if (sub) {
             sub.textContent = offerN > 0
-                ? 'Elegí una oferta, rechazala o proponé otro precio'
+                ? (tab === 'viendo' ? 'Podés subir el precio o volver a Ofertas' : 'Elegí una oferta, rechazala o proponé otro precio')
                 : (n > 0 ? 'Ya están viendo tu solicitud. Te avisamos apenas uno acepte' : 'Te avisamos apenas uno acepte');
         }
     }
