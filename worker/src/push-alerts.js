@@ -191,7 +191,7 @@ export function createPushAlerts({ db, sendBatch, log = () => {}, now = () => Da
                     superVibrate: 'true',
                     url: 'https://honduraite.com/',
                     openDriver: 'true',
-                    toneEvent: 'driver_offer',
+                    toneEvent: 'trip_price_boost',
                 },
             }));
             const results = await sendBatch(jobs);

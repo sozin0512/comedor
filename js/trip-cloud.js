@@ -250,6 +250,15 @@ export function createTripCloud({ config, getToken, fetchImpl, storage, WebSocke
                 body: { driverId },
             }).then((data) => data.trip);
         },
+        declineBid(id, driverId) {
+            return request(`/v1/trips/${encodeURIComponent(id)}/decline-bid`, {
+                body: { driverId },
+            }).then((data) => data.trip);
+        },
+        async listMine() {
+            const data = await request('/v1/trips?bucket=mine', { method: 'GET' });
+            return data.trips || [];
+        },
         cancel(id, trip) {
             return request(`/v1/trips/${encodeURIComponent(id)}/cancel`, {
                 body: { trip: plainTripValue(trip || {}) },

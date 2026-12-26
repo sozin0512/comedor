@@ -28,6 +28,7 @@ body.hr-search-f:not(.hr-f-boost-open) #passenger-boost-price-panel{display:none
 .hr-f-pill--zero{background:rgba(255,255,255,.08);color:#9fb3ab}
 .hr-f-actions{display:flex;gap:10px;margin-top:16px}
 .hr-f-btn{height:52px;border-radius:18px;border:0;font-weight:800;font-size:15px;display:flex;align-items:center;justify-content:center;gap:8px}
+.hr-f-btn.hidden{display:none!important}
 .hr-f-btn--up{flex:1;background:linear-gradient(135deg,#34d399,#059669);color:#fff;box-shadow:0 10px 24px rgba(5,150,105,.45)}
 .hr-f-btn--x{flex:1;max-width:130px;background:rgba(255,255,255,.08);color:#fda4af}
 body.hr-search-f .hr-f-actions .hr-f-btn--x:only-child{max-width:none}
@@ -38,7 +39,10 @@ body.hr-search-f .passenger-search-stall-row{display:flex;gap:6px;flex-wrap:nowr
 body.hr-search-f .passenger-search-stall-btn{flex:1;min-width:0;font-size:11px;padding:8px 4px;border-radius:12px;white-space:normal;line-height:1.15;background:rgba(255,255,255,.1);color:#fff;border:0}
 body.hr-search-f .passenger-search-stall-btn--wa{background:rgba(37,211,102,.2);color:#86efac}
 /* Ofertas de conductores (si las hay) caben sin romper el panel */
-body.hr-search-f #trip-viewers-panel{margin-top:12px;max-height:38vh;overflow:auto}
+body.hr-search-f #trip-viewers-panel{margin-top:12px;max-height:56vh;overflow:auto}
+.passenger-offers-list,.passenger-offer-price,.passenger-offer-card{font-variant-emoji:text}
+body.hr-search-f .passenger-offers-title,body.hr-search-f #trip-viewers-count{color:#d1fae5!important}
+.passenger-offer-counter-btn{flex-shrink:0}
 /* Popup Subir precio (reusa el panel existente) */
 #hr-f-backdrop{display:none}
 body.hr-f-boost-open #hr-f-backdrop{display:block;position:fixed;inset:0;background:rgba(6,20,15,.55);z-index:1300}

@@ -7040,7 +7040,10 @@ if (document.readyState === 'loading') {
                 && (document.hidden || document.visibilityState === 'hidden');
             // Un solo tono de oferta (no desbloquear calentando todos los archivos custom)
             if (!inBackground) {
-                try { window.playDriverTripOfferSound?.(); } catch (_) {}
+                try {
+                    const tone = window.HonduTones?.toneEventForTrip?.(t) || 'driver_offer';
+                    window.playEventNotificationTone?.(tone) || window.playDriverTripOfferSound?.();
+                } catch (_) {}
             }
             try {
                 if (typeof window.triggerSuperTripVibration === 'function') {
@@ -7131,7 +7134,10 @@ if (document.readyState === 'loading') {
                     const key = getDriverOfferAlertKey(top);
                     if (window._driverOfferWakeKey !== key) {
                         window._driverOfferWakeKey = key;
-                        try { window.playDriverTripOfferSound?.(); } catch (_) {}
+                        try {
+                            const tone = window.HonduTones?.toneEventForTrip?.(top) || 'driver_offer';
+                            window.playEventNotificationTone?.(tone) || window.playDriverTripOfferSound?.();
+                        } catch (_) {}
                         window.showToast?.('Hay una carrera esperándote', 'warning');
                     }
                 }
@@ -9493,7 +9499,7 @@ if (document.readyState === 'loading') {
             if (countEl) {
                 countEl.textContent = singleOffer
                     ? 'Conductor disponible — acepta si te convence el precio'
-                    : `${offers.length} conductores te ofrecieron — el más cercano primero`;
+                    : `${offers.length} ofertas recibidas`;
             }
 
             // No rearmar el DOM (ni reabrir teclado) si las ofertas no cambiaron de forma relevante.
@@ -9508,7 +9514,8 @@ if (document.readyState === 'loading') {
                     if (!sub) return;
                     const ratingValue = Number(b.rating || 5).toFixed(1);
                     const distLabel = b.distanceKm != null ? `${parseFloat(b.distanceKm).toFixed(1)} km` : '';
-                    sub.textContent = `${ratingValue} ★${distLabel ? ` · ${distLabel}` : ''}`;
+                    const vehicleLabel = b.vehicleType ? String(b.vehicleType) : '';
+                    sub.textContent = `${ratingValue} ★${distLabel ? ` · ${distLabel}` : ''}${vehicleLabel ? ` · ${vehicleLabel}` : ''}`;
                 });
                 if (moreEl) {
                     if (viewers.length > 0) {
@@ -9532,7 +9539,10 @@ if (document.readyState === 'loading') {
                 const photo = escapeViewerText(b.photo || '/icons/placeholder-avatar.svg');
                 const ratingValue = Number(b.rating || 5).toFixed(1);
                 const distLabel = b.distanceKm != null ? `${parseFloat(b.distanceKm).toFixed(1)} km` : '';
-                const closestTag = idx === 0 ? '<span class="passenger-offer-tag">Más cercano</span>' : '';
+                const anyDistance = offers.some((offer) => offer.distanceKm != null && Number.isFinite(Number(offer.distanceKm)));
+                const closestTag = idx === 0
+                    ? `<span class="passenger-offer-tag">${anyDistance && b.distanceKm != null ? 'Más cercano' : 'Mejor precio'}</span>`
+                    : '';
                 const driverOffer = parseFloat(b.price);
                 const sentCounter = canNegotiateTrip && b.passengerCounterPrice != null ? parseFloat(b.passengerCounterPrice) : null;
                 const counterAlreadySent = sentCounter != null && !Number.isNaN(sentCounter);
@@ -9609,7 +9619,7 @@ if (document.readyState === 'loading') {
                                  onerror="this.src='/icons/placeholder-avatar.svg'">
                             <div class="passenger-offer-meta">
                                 <p class="passenger-offer-name">${firstName} ${closestTag}</p>
-                                <p class="passenger-offer-sub">${ratingValue} ★${distLabel ? ` · ${distLabel}` : ''}</p>
+                                <p class="passenger-offer-sub">${ratingValue} ★${distLabel ? ` · ${distLabel}` : ''}${b.vehicleType ? ` · ${escapeViewerText(String(b.vehicleType))}` : ''}</p>
                                 ${listedTag}
                                 ${driverOfferLine}
                             </div>
@@ -12618,9 +12628,13 @@ if (document.readyState === 'loading') {
                                 rating,
                                 vehicleType: vType,
                                 plate: activeVehicle?.vehicle?.plate || null,
+                                photo: window.userProfile?.photo || null,
+                                phone: normalizeHondurasPhone(window.userProfile?.phone) || '',
+                                vehicle: activeVehicle?.vehicle || window.userProfile?.vehicle || null,
+                                distanceKm: getLiveDriverPickupKm(cloudTrip),
                             });
                             window.showToast(`Oferta de ${formatLempiras(newPrice)} enviada. El pasajero elige con quién irse.`, 'success');
-                            window.noteDriverOfferBidSent?.(tripId, t);
+                            window.noteDriverOfferBidSent?.(tripId, cloudTrip);
                             if (btnEl) {
                                 btnEl.disabled = false;
                                 btnEl.innerHTML = btnEl.dataset.origHtml || btnEl.innerHTML;
@@ -13605,6 +13619,11 @@ if (document.readyState === 'loading') {
             if (window.hrTripCloud?.enabled?.()) {
                 const pullCloudOffers = async () => {
                     if (document.hidden) return;
+                    const mine = await window.hrTripCloud.listMine?.().catch(() => []);
+                    const assigned = (mine || []).find((trip) => trip?.driverId === currentUser?.uid && ['accepted', 'in_progress'].includes(trip.status));
+                    if (assigned && !(activeTrip && activeTrip.id === assigned.id && ['accepted', 'in_progress'].includes(activeTrip.status))) {
+                        window.processActiveTripUpdate?.({ ...assigned, id: assigned.id });
+                    }
                     const cloudTrips = await window.hrTripCloud.listPending();
                     if (!cloudTrips.length && !window._driverLastTripSnap) return;
                     const merged = mergeOfferDocs(window._driverLastTripSnap?.docs || [], cloudTrips);
@@ -36541,7 +36560,7 @@ function handleFirestoreError(e, fallbackMsg = 'Ocurrió un error. Intenta de nu
                         : 'Esperando respuesta de conductores';
                     subLine = 'Enviaste una contraoferta: el conductor debe aceptarla (tú no puedes aceptar la tuya).';
                 } else {
-                    statusLine = offers.length === 1 ? `${name} te ofreció un precio` : `${offers.length} conductores te ofrecieron`;
+                    statusLine = offers.length === 1 ? `${name} te ofreció un precio` : `${offers.length} ofertas recibidas`;
                     subLine = canNegotiateTrip
                         ? 'Acepta su precio, rechaza o propón otro (el conductor decide si acepta tu precio).'
                         : 'Regateo desactivado: acepta su precio o rechaza.';
@@ -36864,6 +36883,18 @@ function handleFirestoreError(e, fallbackMsg = 'Ocurrió un error. Intenta de nu
         window.declineDriverBid = async (tripId, driverId) => {
             if (!tripId || !driverId || !currentUser) return;
             try {
+                if (window.hrTripCloud?.enabled?.()) {
+                    try {
+                        const cloudTrip = await window.hrTripCloud.get(tripId);
+                        if (cloudTrip?.backend === 'd1') {
+                            await window.hrTripCloud.declineBid(tripId, driverId);
+                            window.showToast('Oferta rechazada. El conductor puede enviarte una mejor.', 'success');
+                            return;
+                        }
+                    } catch (cloudErr) {
+                        if (cloudErr?.status && cloudErr.status !== 404) throw cloudErr;
+                    }
+                }
                 const tripRef = doc(db, 'artifacts', appId, 'public', 'data', 'trips', tripId);
                 const snap = await getDoc(tripRef);
                 if (!snap.exists()) return;

@@ -123,13 +123,23 @@
 
     function paintPanel(data) {
         const n = viewers(data).length;
+        const offerN = data?.driverBids && typeof data.driverBids === 'object' ? Object.keys(data.driverBids).length : 0;
         const pill = document.getElementById('hr-f-pill');
-        if (pill) { pill.innerHTML = `${EYE}<b class="hr-f-n">${n}</b><span>&nbsp;viendo</span>`; pill.classList.toggle('hr-f-pill--zero', n === 0); }
+        if (pill) {
+            pill.innerHTML = offerN > 0
+                ? `<b class="hr-f-n">${offerN}</b><span>&nbsp;oferta${offerN === 1 ? '' : 's'} recibida${offerN === 1 ? '' : 's'}</span>`
+                : `${EYE}<b class="hr-f-n">${n}</b><span>&nbsp;viendo</span>`;
+            pill.classList.toggle('hr-f-pill--zero', offerN === 0 && n === 0);
+        }
         const boost = document.getElementById('passenger-boost-price-panel');
         const btn = document.getElementById('hr-f-boost-btn');
-        if (btn) btn.classList.toggle('hidden', !boost || boost.classList.contains('hidden'));
+        if (btn) btn.classList.toggle('hidden', offerN > 0 || !boost || boost.classList.contains('hidden'));
         const sub = document.getElementById('hr-f-sub');
-        if (sub) sub.textContent = n > 0 ? 'Ya están viendo tu solicitud. Te avisamos apenas uno acepte' : 'Te avisamos apenas uno acepte';
+        if (sub) {
+            sub.textContent = offerN > 0
+                ? 'Elegí una oferta, rechazala o proponé otro precio'
+                : (n > 0 ? 'Ya están viendo tu solicitud. Te avisamos apenas uno acepte' : 'Te avisamos apenas uno acepte');
+        }
     }
 
     // v.41: sacar #searching-state del #control-panel (en iOS el panel colapsado/scroll lo recortaba a una tira).

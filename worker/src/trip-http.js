@@ -3,7 +3,7 @@ import { canReadTrip } from './trip-logic.js';
 const RESERVED = new Set(['notify-new', 'notify-event']);
 
 export function matchTripRoute(path) {
-    const m = /^\/v1\/trips(?:\/([^/]+))?(?:\/(accept|cancel|status|ws|bid|counter|take|view))?$/.exec(String(path || ''));
+    const m = /^\/v1\/trips(?:\/([^/]+))?(?:\/(accept|cancel|status|ws|bid|counter|take|view|decline-bid))?$/.exec(String(path || ''));
     if (!m) return null;
     if (m[1] && RESERVED.has(m[1])) return null;
     return { id: m[1] || '', action: m[2] || '' };
@@ -60,6 +60,10 @@ export function createTripHttp({ store, verifyIdToken, room, notifyUser, notifyS
                     const board = await store.listStaffBoard();
                     return json(cors, 200, { ok: true, trips: board.trips, closed: board.closed });
                 }
+                if (bucket === 'mine') {
+                    const trips = await store.listAssigned(actor.uid);
+                    return json(cors, 200, { ok: true, trips });
+                }
                 if (bucket !== 'pending') {
                     return json(cors, 400, { error: 'bad-request', message: 'Falta bucket=pending.' });
                 }
@@ -104,7 +108,32 @@ export function createTripHttp({ store, verifyIdToken, room, notifyUser, notifyS
             }
             if (request.method === 'POST' && route.action === 'accept') {
                 const body = await request.json().catch(() => ({}));
+                const before = await store.get(route.id);
                 const trip = await store.accept(route.id, actor, body.fields || body);
+                const price = trip.priceNum || trip.negotiatedPrice || '';
+                if (typeof notifyUser === 'function' && trip.clientId) {
+                    notifyUser(trip.clientId, {
+                        title: '🚗 ¡Conductor en camino!',
+                        body: `Aceptó tu oferta de L. ${price}`,
+                        data: {
+                            type: 'trip_accepted',
+                            tripId: route.id,
+                            openPassenger: 'true',
+                            toneEvent: 'passenger_accepted',
+                            tag: `trip-accepted-${route.id}`,
+                        },
+                    }).catch(() => {});
+                }
+                const losers = Object.keys(before?.driverBids || {}).filter((id) => id && id !== actor.uid);
+                if (typeof notifyUser === 'function') {
+                    losers.forEach((id) => {
+                        notifyUser(id, {
+                            title: 'Viaje tomado',
+                            body: 'El cliente eligió otra oferta.',
+                            data: { type: 'trip_taken_other', tripId: route.id, openDriver: 'true', tag: `trip-taken-${route.id}-${id}` },
+                        }).catch(() => {});
+                    });
+                }
                 return json(cors, 200, { ok: true, trip });
             }
             if (request.method === 'POST' && route.action === 'cancel') {
@@ -117,27 +146,67 @@ export function createTripHttp({ store, verifyIdToken, room, notifyUser, notifyS
                 const trip = await store.view(route.id, actor, body);
                 return json(cors, 200, { ok: true, trip });
             }
+            if (request.method === 'POST' && route.action === 'decline-bid') {
+                const body = await request.json().catch(() => ({}));
+                const trip = await store.declineBid(route.id, actor, body.driverId);
+                return json(cors, 200, { ok: true, trip });
+            }
             if (request.method === 'POST' && (route.action === 'bid' || route.action === 'counter' || route.action === 'take')) {
                 const body = await request.json().catch(() => ({}));
+                const before = route.action === 'take' ? await store.get(route.id) : null;
                 let trip;
                 if (route.action === 'bid') trip = await store.bid(route.id, actor, body);
                 else if (route.action === 'counter') trip = await store.counter(route.id, actor, body.driverId, body.price);
                 else trip = await store.take(route.id, actor, body.driverId);
                 const notify = notifyUser;
                 if (typeof notify === 'function') {
-                    const other = route.action === 'bid' ? trip.clientId : (body.driverId || trip.driverId);
-                    const title = route.action === 'bid' ? 'Nueva oferta' : (route.action === 'counter' ? 'Contraoferta' : 'Precio acordado');
-                    const price = route.action === 'take' ? trip.priceNum : body.price;
-                    notify(other, {
-                        title,
-                        body: `L. ${price || trip.priceNum || ''}`.trim(),
-                        data: {
-                            type: route.action === 'bid' ? 'driver_bid' : (route.action === 'counter' ? 'passenger_counter' : 'trip_accepted'),
-                            tripId: route.id,
-                            openPassenger: route.action === 'bid' ? 'true' : '',
-                            openDriver: route.action === 'counter' ? 'true' : '',
-                        },
-                    }).catch(() => {});
+                    if (route.action === 'bid') {
+                        const driverName = trip.driverBids?.[actor.uid]?.name || body.name || 'Un conductor';
+                        const price = trip.driverBids?.[actor.uid]?.price || body.price;
+                        notify(trip.clientId, {
+                            title: '💰 Nueva oferta',
+                            body: `${driverName} ofrece L. ${price}`,
+                            data: {
+                                type: 'driver_bid',
+                                tripId: route.id,
+                                openPassenger: 'true',
+                                toneEvent: 'passenger_offer',
+                                tag: `trip-bid-${route.id}-${actor.uid}`,
+                            },
+                        }).catch(() => {});
+                    } else if (route.action === 'counter') {
+                        notify(body.driverId, {
+                            title: '💬 Contraoferta del cliente',
+                            body: `El cliente propone L. ${body.price} por el viaje`,
+                            data: {
+                                type: 'passenger_counter',
+                                tripId: route.id,
+                                openDriver: 'true',
+                                toneEvent: 'passenger_counter',
+                                tag: `passenger-counter-${route.id}-${body.driverId}`,
+                            },
+                        }).catch(() => {});
+                    } else {
+                        const price = trip.priceNum || '';
+                        notify(trip.driverId, {
+                            title: '🎉 ¡El cliente eligió tu oferta!',
+                            body: `Precio acordado: L. ${price} · ¡Entrá para iniciar el viaje!`,
+                            data: {
+                                type: 'trip_accepted',
+                                tripId: route.id,
+                                openDriver: 'true',
+                                toneEvent: 'passenger_accepted',
+                                tag: `trip-accepted-${route.id}-${trip.driverId}`,
+                            },
+                        }).catch(() => {});
+                        Object.keys(before?.driverBids || {}).filter((id) => id && id !== trip.driverId).forEach((id) => {
+                            notify(id, {
+                                title: 'Viaje tomado',
+                                body: 'El cliente eligió otra oferta.',
+                                data: { type: 'trip_taken_other', tripId: route.id, openDriver: 'true', tag: `trip-taken-${route.id}-${id}` },
+                            }).catch(() => {});
+                        });
+                    }
                 }
                 return json(cors, 200, { ok: true, trip });
             }

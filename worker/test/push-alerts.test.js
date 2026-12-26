@@ -82,6 +82,7 @@ test('pedido nuevo despierta solo al dueño de la tienda', async () => {
     });
     assert.equal(result.pushed, 1);
     assert.equal(sent[0].data.type, 'store_order');
+    assert.equal(sent[0].data.toneEvent, 'store_order');
     assert.equal(sent[0].data.openMerchant, 'true');
     assert.deepEqual(sent[0].tokens, [`${TOKEN}-shop`]);
 });

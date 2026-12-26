@@ -7134,6 +7134,12 @@
         body.is-searching.passenger-search-multi-offers .passenger-offers-title {
             flex-shrink: 0;
             margin-bottom: 0.4rem;
+            color: #d1fae5;
+        }
+        body.is-searching.passenger-search-multi-offers .passenger-offers-list,
+        body.is-searching.passenger-search-multi-offers .passenger-offer-price,
+        body.is-searching.passenger-search-multi-offers .passenger-offer-card {
+            font-variant-emoji: text;
         }
 
         body.is-searching.passenger-search-multi-offers .passenger-offers-list {
@@ -9926,6 +9932,10 @@
             text-decoration: underline;
             text-align: center;
         }
+        .passenger-offer-counter.hidden,
+        .hr-f-btn.hidden {
+            display: none !important;
+        }
         .passenger-offer-counter {
             display: flex;
             flex-direction: column;
@@ -9941,12 +9951,16 @@
         }
         .passenger-offer-counter-fields {
             display: flex;
-            gap: 0.4rem;
-            align-items: stretch;
+            gap: 8px;
+            align-items: center;
+            width: 100%;
+            max-width: 100%;
         }
         .passenger-offer-counter-input {
-            flex: 1;
+            flex: 1 1 0%;
             min-width: 0;
+            width: 100%;
+            box-sizing: border-box;
             border: 1px solid #a7f3d0;
             border-radius: 0.65rem;
             padding: 0.55rem 0.65rem;
