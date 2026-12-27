@@ -219,8 +219,7 @@ export function clampOffer(suggested, price) {
     if (Number.isFinite(s) && s > 0) {
         const min = Math.max(1, Math.round(s * OFFER_MIN_RATIO));
         const max = Math.max(min, Math.round(s * OFFER_MAX_RATIO));
-        if (p < min) return { ok: false, message: `El mínimo es L. ${min}.` };
-        if (p > max) return { ok: false, message: `El máximo es L. ${max}.` };
+        if (p < min || p > max) return { ok: false, message: `El precio debe estar entre L. ${min} y L. ${max}.` };
     }
     return { ok: true, price: p };
 }

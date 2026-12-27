@@ -12,6 +12,8 @@ test('el mínimo es el 70% del sugerido', () => {
     assert.equal(clampOffer(100, 69).ok, false);
     assert.equal(clampOffer(100, 250).ok, true);
     assert.equal(clampOffer(100, 251).ok, false);
+    assert.equal(clampOffer(160, 500).message, 'El precio debe estar entre L. 112 y L. 400.');
+    assert.equal(clampOffer(160, 100).message, 'El precio debe estar entre L. 112 y L. 400.');
 });
 
 test('oferta, contraoferta y precio acordado', () => {
