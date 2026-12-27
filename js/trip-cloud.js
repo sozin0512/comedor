@@ -69,6 +69,29 @@ export function plainTripValue(value) {
     return value;
 }
 
+/** Viaje que vive en D1: el espejo de Firestore no debe pisar ofertas ni vistos. */
+export function isD1CloudTrip(trip, { isCloud = false } = {}) {
+    if (!trip) return false;
+    if (trip.backend === 'd1') return true;
+    if (isCloud) return true;
+    return String(trip.id || '').startsWith('t_');
+}
+
+/**
+ * Qué hacer con un snapshot de Firestore.
+ * Si el viaje es de D1, se ignora el espejo y solo se asegura la suscripción a D1.
+ */
+export function firestoreMirrorDecision(trip, { isCloud = false, subscribedTripId = '' } = {}) {
+    if (!isD1CloudTrip(trip, { isCloud })) {
+        return { ignoreFirestore: false, subscribeD1: false };
+    }
+    const id = String(trip?.id || '');
+    return {
+        ignoreFirestore: true,
+        subscribeD1: !id || String(subscribedTripId || '') !== id,
+    };
+}
+
 /** El viaje de D1 pisa al de Firestore si los dos traen el mismo id. */
 export function mergeOfferDocs(firestoreDocs, cloudTrips) {
     const byId = new Map();

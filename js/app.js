@@ -222,7 +222,7 @@ import { extraStopsSurcharge } from "./extra-stops-fare.js?v=2026.10.26.170";
 import { isStoreOrderTrip, isDeliveryTrip, getDeliveryStoreName, getDeliveryRecipientName, getDeliveryStageMeta, getDeliveryChatMessages, getDefaultDeliveryChatChannel, buildDeliveryDualChatTabsHtml, storeOfferBadgesHtml, storeCollectHtml, storeAcceptedPanelHtml, openCancelConfirmModal, STORE_TRIP_CSS, isZoneBillingTrip } from "./store-trip-ui.js?v=2026.10.26.170";
 import { canClientCancelTrip, cancelFailureMessage } from "./cancel-trip.js?v=2026.10.26.170";
 import { firestoreLoadMessage } from "./firestore-errors.js?v=2026.10.26.170";
-import { createTripCloud, plainTripValue, mergeOfferDocs, driverPollDecision } from "./trip-cloud.js?v=2026.10.26.170";
+import { createTripCloud, plainTripValue, mergeOfferDocs, driverPollDecision, isD1CloudTrip, firestoreMirrorDecision } from "./trip-cloud.js?v=2026.10.26.170";
 import { isUsableLatLng, usableDriverDistanceKm, formatPassengerDriverDistance, formatOfferDistanceKm } from "./passenger-driver-distance.js?v=2026.10.26.170";
 import { nextPassengerSearchTab, passengerOfferHeading } from "./passenger-search-tabs.js?v=2026.10.26.170";
 import { shouldPaintDriverTripRoute } from "./route-paint-guard.js?v=2026.10.26.170";
@@ -9148,10 +9148,12 @@ if (document.readyState === 'loading') {
                 patch[`viewedBy.${currentUser.uid}.lng`] = viewer.lng;
             }
             if (isFirstView) patch[`viewedBy.${currentUser.uid}.viewedAt`] = now;
-            try {
-                await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'trips', tripId), patch);
-            } catch (e) {
-                if (!savedOnCloud) {
+            const cloudView = savedOnCloud
+                || isD1CloudTrip({ id: tripId }, { isCloud: !!window.hrTripCloud?.isCloud?.(tripId) });
+            if (!cloudView) {
+                try {
+                    await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'trips', tripId), patch);
+                } catch (e) {
                     window.recordedTripViews.delete(tripId);
                     window._recordedTripViewAt?.delete?.(tripId);
                     console.warn('recordDriverTripView failed:', tripId, e?.code || e?.message || e);
@@ -9171,9 +9173,11 @@ if (document.readyState === 'loading') {
                         if (window.hrTripCloud?.enabled?.()) {
                             window.hrTripCloud.view(tripId, { ...viewer, photo: resolved }).catch(() => {});
                         }
-                        await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'trips', tripId), {
-                            [`viewedBy.${currentUser.uid}.photo`]: resolved
-                        });
+                        if (!cloudView) {
+                            await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'trips', tripId), {
+                                [`viewedBy.${currentUser.uid}.photo`]: resolved
+                            });
+                        }
                     }
                 }
             } catch (_) {}
@@ -36712,6 +36716,7 @@ function handleFirestoreError(e, fallbackMsg = 'Ocurrió un error. Intenta de nu
         function startPendingOfferWatch(tripId) {
             if (window.pendingOfferWatch) clearInterval(window.pendingOfferWatch);
             if (!tripId) return;
+            if (isD1CloudTrip({ id: tripId }, { isCloud: !!window.hrTripCloud?.isCloud?.(tripId) })) return;
 
             window.pendingOfferWatch = setInterval(async () => {
                 try {
@@ -38137,6 +38142,20 @@ function handleFirestoreError(e, fallbackMsg = 'Ocurrió un error. Intenta de nu
             }
         }
 
+        function consumeFirestoreTripSnapshot(trip, apply) {
+            if (!trip?.id) return false;
+            const decision = firestoreMirrorDecision(trip, {
+                isCloud: !!window.hrTripCloud?.isCloud?.(trip.id, trip),
+                subscribedTripId: window.myTripDocUnsubTripId || '',
+            });
+            if (!decision.ignoreFirestore) {
+                apply(trip);
+                return true;
+            }
+            if (decision.subscribeD1) subscribeToTripDocument(trip.id);
+            return false;
+        }
+
         function subscribeToTripDocument(tripId) {
             if (!tripId) return;
             const guestFollow = window._guestFollowTripId === tripId;
@@ -38163,7 +38182,7 @@ function handleFirestoreError(e, fallbackMsg = 'Ocurrió un error. Intenta de nu
                 processActiveTripUpdate(data);
             };
 
-            if (window.hrTripCloud?.isCloud?.(tripId)) {
+            if (window.hrTripCloud?.enabled?.() && isD1CloudTrip({ id: tripId }, { isCloud: !!window.hrTripCloud?.isCloud?.(tripId) })) {
                 window.myTripDocUnsub = window.hrTripCloud.watch(tripId, applyTripSnap);
                 return;
             }
@@ -38406,6 +38425,7 @@ function handleFirestoreError(e, fallbackMsg = 'Ocurrió un error. Intenta de nu
                     window.showToast?.('El conductor canceló. Buscando otro…', 'warning');
                 }
                 activeTrip = { id: data.id, ...data };
+                window.currentActiveTripData = activeTrip;
 
                 // Viaje creado por staff: el cliente debe adueñarse antes de ver ofertas
                 if (data.staffCreatedBy && data.staffCreatedClientClaimed !== true) {
@@ -39537,8 +39557,10 @@ function handleFirestoreError(e, fallbackMsg = 'Ocurrió un error. Intenta de nu
                     }
                     const liveData = { id: liveDoc.id, ...liveDoc.data() };
                     if (['accepted', 'in_progress'].includes(liveData.status)) {
-                        subscribeToTripDocument(liveData.id);
-                        processActiveTripUpdate(liveData);
+                        consumeFirestoreTripSnapshot(liveData, (trip) => {
+                            subscribeToTripDocument(trip.id);
+                            processActiveTripUpdate(trip);
+                        });
                         return;
                     }
                 }
@@ -39546,18 +39568,22 @@ function handleFirestoreError(e, fallbackMsg = 'Ocurrió un error. Intenta de nu
                 const match = findMyRelevantTrip(snap);
 
                 if (match) {
-                    subscribeToTripDocument(match.id);
-                    processActiveTripUpdate({ ...match });
+                    consumeFirestoreTripSnapshot({ ...match }, (trip) => {
+                        subscribeToTripDocument(trip.id);
+                        processActiveTripUpdate(trip);
+                    });
                 } else {
                     const pendingBackup = findMyPendingClientTrip(snap);
                     if (pendingBackup && window.userProfile?.role !== 'driver') {
                         setStoredClientTripId(pendingBackup.id);
                         // Si es viaje armado y no reclamado, processActiveTripUpdate muestra el modal
-                        if (pendingBackup.staffCreatedBy && pendingBackup.staffCreatedClientClaimed !== true) {
-                            processActiveTripUpdate({ ...pendingBackup });
-                        } else {
-                            restorePendingTripUI(pendingBackup);
-                        }
+                        consumeFirestoreTripSnapshot({ ...pendingBackup }, (trip) => {
+                            if (trip.staffCreatedBy && trip.staffCreatedClientClaimed !== true) {
+                                processActiveTripUpdate(trip);
+                            } else {
+                                restorePendingTripUI(trip);
+                            }
+                        });
                         return;
                     }
 
@@ -39565,7 +39591,7 @@ function handleFirestoreError(e, fallbackMsg = 'Ocurrió un error. Intenta de nu
                     if (activeBackup && window.userProfile?.role !== 'driver') {
                         setStoredClientTripId(activeBackup.id);
                         window._lastTripUiState = null;
-                        processActiveTripUpdate(activeBackup);
+                        consumeFirestoreTripSnapshot(activeBackup, (trip) => processActiveTripUpdate(trip));
                         if (activeBackup.status === 'in_progress' && activeBackup.driverId) {
                             const bootDest = () => {
                                 if (activeTrip?.id !== activeBackup.id) return;
