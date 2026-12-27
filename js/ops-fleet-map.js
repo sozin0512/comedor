@@ -7,7 +7,7 @@
  */
 import { collection, onSnapshot, query, where } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
 import { isDriverOnline, getZoneById, findNearestZone } from './zones.js?v=2026.10.26.59';
-import { supervisorPassengerHidesFleetDriver, realFleetDriverGps } from './fleet-fallback-gps.mjs?v=2026.10.26.174';
+import { supervisorPassengerHidesFleetDriver, realFleetDriverGps } from './fleet-fallback-gps.mjs?v=2026.10.26.176';
 
 const TRIP_TRACK_FRESH_MS = 900000; // 15 min — GPS reciente
 const FLEET_STATUS_STORAGE_KEY = 'hr_ops_fleet_status_filter';

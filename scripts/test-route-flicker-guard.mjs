@@ -207,6 +207,6 @@ assert.equal(ml.removeSourceCalls, 1);
 assert.equal(ml.layers.size, 0);
 
 const version = JSON.parse(fs.readFileSync(new URL('../version.json', import.meta.url), 'utf8'));
-assert.equal(version.version, '2026.10.26.174');
+assert.equal(version.version, '2026.10.26.176');
 
 console.log('ok');
