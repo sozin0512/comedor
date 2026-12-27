@@ -8,11 +8,16 @@
  *   3) Los pedidos cancelados o en papelera no se queden pegados en «En cocina».
  *   4) Staff pueda cancelar (con confirmación), devolver un pedido cancelado por error al repartidor o marcarlo como Entregado.
  */
-import { collection, doc, onSnapshot, query, where, orderBy, limit, getDocs, getDoc, Timestamp } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
+import { collection, doc, onSnapshot, query, where, orderBy, limit, getDocs, getDoc, Timestamp, updateDoc as fsUpdateDoc } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
 import { esc, money } from './delivery-zones-shared.js?v=2026.10.25.4';
 import { zoneDeliveriesViewHtml, ZONE_DELIVERY_CSS, isZoneBillingTrip } from './zone-delivery.js?v=2026.10.26.59';
 import { orderWaitChipHtml, injectWaitChipCss, startWaitTicker } from './trip-wait.js?v=2026.10.25.4';
-import { customerContactModel } from './supervisor-client-contact.mjs?v=2026.10.26.178';
+import { customerContactModel } from './supervisor-client-contact.mjs?v=2026.10.26.179';
+import {
+    cancelStaffTripPreferCloud,
+    isQuotaError,
+    staffCancelErrorMessage,
+} from './staff-cancel-trip.mjs?v=2026.10.26.179';
 
 export const STAGES = [
     { id: 'recibido', label: 'Recibido', statuses: ['pending', 'accepted'], color: '#2563EB', limitMin: 10 },
@@ -28,6 +33,8 @@ const SOUND_KEY = 'hr_staff_orders_sound';
 const TZ = 'America/Tegucigalpa';
 const DAY = 864e5;
 const STALE_KITCHEN_AUTO_CANCEL_MS = 12 * 3600e3; // >12h en cocina sin viaje activo = abandonado/cancelado
+const staffCancelledTripIds = new Set();
+const staffCancelledOrderIds = new Set();
 
 // ───────── lógica pura (con pruebas) ─────────
 export function stageOf(status) { return STAGES.find((s) => s.statuses.includes(status)) || STAGES[0]; }
@@ -591,6 +598,47 @@ function findOrderAny(orderId, tripId) {
     const all = [...S.active, ...S.todayDone, ...S.hist];
     return all.find((x) => (orderId && String(x.id) === String(orderId)) || (tripId && String(x.tripId || x.lastTripId || '') === String(tripId))) || null;
 }
+function markOrderCancelledLocally(ord, orderId, tripId) {
+    if (orderId) staffCancelledOrderIds.add(String(orderId));
+    if (tripId) staffCancelledTripIds.add(String(tripId));
+    if (!ord) return;
+    ord.status = 'cancelled';
+    ord.cancelledBy = 'staff';
+    S.active = S.active.filter((x) => x.id !== ord.id);
+    if (!S.todayDone.some((x) => x.id === ord.id)) S.todayDone.unshift(ord);
+    render();
+}
+
+async function mirrorStoreCancel({ orderId, tripId, fromTripOnly, nowTs }) {
+    const warnings = [];
+    if (orderId && !fromTripOnly) {
+        try {
+            await writeDocPatch('store_orders', orderId, {
+                status: 'cancelled',
+                cancelledBy: 'staff',
+                cancelledAt: nowTs,
+                updatedAt: nowTs,
+            });
+        } catch (err) {
+            warnings.push(err);
+        }
+    }
+    if (tripId && DEPS.db && DEPS.appId) {
+        try {
+            await fsUpdateDoc(doc(DEPS.db, 'artifacts', DEPS.appId, 'public', 'data', 'trips', String(tripId)), {
+                status: 'cancelled',
+                cancelledBy: 'staff',
+                cancelStoreOrder: true,
+                cancelledAt: nowTs,
+                backend: 'd1',
+            });
+        } catch (err) {
+            warnings.push(err);
+        }
+    }
+    return warnings;
+}
+
 async function handleStaffCancelOrder(orderId, tripId, fromTripOnly) {
     const ord = findOrderAny(orderId, tripId);
     const storeName = ord?.storeName || 'la tienda';
@@ -607,8 +655,61 @@ async function handleStaffCancelOrder(orderId, tripId, fromTripOnly) {
             : true);
     if (!ok) return;
     const nowTs = Timestamp.fromMillis(Date.now());
+    const tId = tripId || ord?.tripId || (fromTripOnly ? orderId : '');
     try {
-        if (orderId && !fromTripOnly) {
+        let cancelledViaD1 = false;
+        if (tId) {
+            let trip = (S.rawTrips || []).find((t) => String(t.id) === String(tId)) || { id: tId, storeOrderId: orderId || ord?.id };
+            if (window.hrTripCloud?.enabled?.()) {
+                try {
+                    const looked = window.hrTripCloud.lookup
+                        ? await window.hrTripCloud.lookup(tId)
+                        : { trip: await window.hrTripCloud.get(tId).catch(() => null) };
+                    if (looked?.trip) trip = looked.trip;
+                } catch (_) {}
+            }
+            const result = await cancelStaffTripPreferCloud({
+                trip,
+                reason: 'Cancelado desde pedidos de tiendas',
+                cloud: window.hrTripCloud,
+            });
+            if (result.via === 'd1') {
+                cancelledViaD1 = true;
+                window.hrNotifyTripChanged?.(tId);
+            } else {
+                await writeDocPatch('trips', tId, {
+                    status: 'cancelled',
+                    cancelledBy: 'staff',
+                    cancelStoreOrder: true,
+                    cancelledAt: nowTs,
+                });
+            }
+        }
+        if (!tId && orderId && !fromTripOnly) {
+            await writeDocPatch('store_orders', orderId, {
+                status: 'cancelled',
+                cancelledBy: 'staff',
+                cancelledAt: nowTs,
+                updatedAt: nowTs,
+            });
+            markOrderCancelledLocally(ord, orderId, tId);
+            window.showToast?.(`Pedido ${shortId(orderId || tripId)} cancelado.`, 'info');
+            return;
+        }
+        markOrderCancelledLocally(ord, orderId, tId);
+        if (cancelledViaD1) {
+            const warnings = await mirrorStoreCancel({ orderId, tripId: tId, fromTripOnly, nowTs });
+            if (warnings.length) {
+                const quota = warnings.some((err) => isQuotaError(err));
+                window.showToast?.(
+                    quota
+                        ? `Pedido ${shortId(orderId || tripId)} cancelado. El espejo de Firestore no se pudo sincronizar (sin cupo).`
+                        : `Pedido ${shortId(orderId || tripId)} cancelado. El espejo de Firestore no se pudo sincronizar.`,
+                    'warning'
+                );
+                return;
+            }
+        } else if (orderId && !fromTripOnly) {
             await writeDocPatch('store_orders', orderId, {
                 status: 'cancelled',
                 cancelledBy: 'staff',
@@ -616,26 +717,10 @@ async function handleStaffCancelOrder(orderId, tripId, fromTripOnly) {
                 updatedAt: nowTs,
             });
         }
-        const tId = tripId || ord?.tripId || (fromTripOnly ? orderId : '');
-        if (tId) {
-            await writeDocPatch('trips', tId, {
-                status: 'cancelled',
-                cancelledBy: 'staff',
-                cancelStoreOrder: true,
-                cancelledAt: nowTs,
-            });
-        }
-        if (ord) {
-            ord.status = 'cancelled';
-            ord.cancelledBy = 'staff';
-            S.active = S.active.filter((x) => x.id !== ord.id);
-            if (!S.todayDone.some((x) => x.id === ord.id)) S.todayDone.unshift(ord);
-            render();
-        }
         window.showToast?.(`Pedido ${shortId(orderId || tripId)} cancelado.`, 'info');
     } catch (err) {
         console.warn('[pedidos] cancel error:', err);
-        window.showToast?.('No se pudo cancelar el pedido.', 'error');
+        window.showToast?.(staffCancelErrorMessage(err) || 'No se pudo cancelar el pedido.', 'error');
     }
 }
 async function handleStaffRestoreDriver(orderId, tripId, driverId, driverName) {
@@ -790,7 +875,13 @@ function recomputeLiveFromSources() {
     for (const o of (S.rawTodayOrders || [])) byOrderId.set(o.id, o);
     for (const o of (S.rawActiveOrders || [])) byOrderId.set(o.id, o);
 
-    const reconciled = reconcileStoreOrdersAndTrips([...byOrderId.values()], S.rawTrips || [], {
+    const ordersForReconcile = [...byOrderId.values()].map((o) => (
+        staffCancelledOrderIds.has(String(o.id)) ? { ...o, status: 'cancelled', cancelledBy: o.cancelledBy || 'staff' } : o
+    ));
+    const tripsForReconcile = (S.rawTrips || []).map((t) => (
+        staffCancelledTripIds.has(String(t.id)) ? { ...t, status: 'cancelled', cancelledByStaff: true } : t
+    ));
+    const reconciled = reconcileStoreOrdersAndTrips(ordersForReconcile, tripsForReconcile, {
         now,
         onAutoCancelOrder: (ord, meta) => {
             if (!ord?.id || ord.fromTripOnly || autoCleanedOrderIds.has(ord.id)) return;

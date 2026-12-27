@@ -155,37 +155,52 @@ export function createTripStore(d1, opts = {}) {
             return save(prev, next);
         },
 
-        async cancel(id, actor, snapshot) {
-            const prev = await this.get(id);
-            if (!prev) {
-                // El viaje se creó en Firestore (el POST a D1 falló). Igual dejamos
-                // la cancelación aquí para que el conductor la vea sin cupo.
-                const src = snapshot && typeof snapshot === 'object' ? snapshot : {};
-                const clientId = String(src.clientId || '');
-                const driverId = String(src.driverId || '');
-                if (actor.uid !== clientId && actor.uid !== driverId) {
-                    throw fail(404, 'not-found', 'El viaje no existe.');
+        async cancel(id, actor, snapshot, extra = {}) {
+            for (let attempt = 0; attempt < 3; attempt += 1) {
+                const prev = await this.get(id);
+                if (!prev) {
+                    // El viaje se creó en Firestore (el POST a D1 falló). Igual dejamos
+                    // la cancelación aquí para que el conductor la vea sin cupo.
+                    const src = snapshot && typeof snapshot === 'object' ? snapshot : {};
+                    const clientId = String(src.clientId || '');
+                    const driverId = String(src.driverId || '');
+                    const staff = actor?.staff === true;
+                    if (!staff && actor.uid !== clientId && actor.uid !== driverId) {
+                        throw fail(404, 'not-found', 'El viaje no existe.');
+                    }
+                    if (staff && !clientId && !src.origin && !src.destination) {
+                        throw fail(404, 'not-found', 'El viaje no existe.');
+                    }
+                    const ts = now();
+                    const draft = {
+                        ...src,
+                        id: String(id),
+                        backend: 'd1',
+                        status: src.status || 'accepted',
+                        clientId: clientId || actor.uid,
+                        driverId: driverId || null,
+                        createdAt: src.createdAt || ts,
+                        origin: src.origin || 'viaje',
+                        destination: src.destination || 'viaje',
+                    };
+                    const trip = cancelTrip(draft, actor, ts, extra);
+                    trip.createdAt = draft.createdAt;
+                    try {
+                        return await insert(trip);
+                    } catch (err) {
+                        if (attempt === 2) throw err;
+                    }
+                    continue;
                 }
-                const ts = now();
-                const trip = {
-                    ...src,
-                    id: String(id),
-                    backend: 'd1',
-                    status: 'cancelled',
-                    clientId: clientId || actor.uid,
-                    driverId: driverId || null,
-                    cancelledBy: actor.uid,
-                    cancelledFromStatus: src.status || 'accepted',
-                    cancelledAt: ts,
-                    createdAt: src.createdAt || ts,
-                    updatedAt: ts,
-                    origin: src.origin || 'viaje',
-                    destination: src.destination || 'viaje',
-                };
-                return insert(trip);
+                const next = cancelTrip(prev, actor, now(), extra);
+                next.updatedAt = Math.max(Number(next.updatedAt) || now(), (Number(prev.updatedAt) || 0) + 1);
+                try {
+                    return await save(prev, next);
+                } catch (err) {
+                    if (err?.status !== 409 || attempt === 2) throw err;
+                }
             }
-            const next = cancelTrip(prev, actor, now());
-            return save(prev, next);
+            return this.get(id);
         },
 
         async view(id, actor, fields) {

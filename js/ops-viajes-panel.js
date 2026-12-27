@@ -12,7 +12,13 @@
  * «Vista anterior» sigue disponible con el enlace del encabezado.
  */
 
-import { customerContactModel } from './supervisor-client-contact.mjs?v=2026.10.26.178';
+import { customerContactModel } from './supervisor-client-contact.mjs?v=2026.10.26.179';
+import {
+    cancelStaffTripPreferCloud,
+    markStaffCancelledTrip,
+    staffCancelErrorMessage,
+    STAFF_CANCELLABLE_STATUSES,
+} from './staff-cancel-trip.mjs?v=2026.10.26.179';
 
 const FS_URL = 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
 const FN_URL = 'https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js';
@@ -1966,7 +1972,7 @@ async function revealPin(id) {
         refreshDrawer();
     } catch (e) { toast(errMsg(e), 'error'); }
 }
-const STAFF_CANCELLABLE = ['pending', 'accepted', 'in_progress', 'scheduled', 'verifying'];
+const STAFF_CANCELLABLE = STAFF_CANCELLABLE_STATUSES;
 function openCancelTrip(id) {
     const t = ST.trips.find((x) => x.id === id);
     if (!t) return;
@@ -1986,43 +1992,76 @@ function openCancelTrip(id) {
         });
     });
 }
+function markCancelledOnBoard(id, patch) {
+    const tr = ST.trips.find((x) => x.id === id);
+    if (tr) Object.assign(tr, patch);
+    if (ST.d1Board) {
+        ST.d1Board.trips = (ST.d1Board.trips || []).filter((row) => row.id !== id);
+        const closed = ST.d1Board.closed || [];
+        if (!closed.some((row) => row.id === id)) closed.unshift({ id, status: 'cancelled' });
+        ST.d1Board.closed = closed;
+    }
+}
+
+async function mirrorStaffCancelToFirestore(t, reason, role, u, prof) {
+    const fs = DEPS.firestore || await import(FS_URL);
+    const ref = fs.doc(DEPS.db, 'artifacts', DEPS.appId, 'public', 'data', 'trips', t.id);
+    await fs.updateDoc(ref, {
+        status: 'cancelled', cancelledBy: u.uid || null, cancelledByRole: role,
+        cancelledByName: prof.name || u.email || null, cancelReason: reason || null, cancelledByStaff: true,
+        cancelledFromStatus: t.status, cancelledAt: fs.serverTimestamp(), cancelledAtMs: Date.now(),
+        lastDriverId: t.driverId || t.lastDriverId || null, lastDriverName: t.driverName || t.lastDriverName || null,
+        offeredToDriverId: null, offeredToDriverName: null, candidateDriverIds: [], offerSentAt: null
+    });
+}
+
 async function staffCancelTrip(t, reason) {
     const u = me() || {};
     const prof = myProfile() || {};
     const role = isAdmin() ? 'admin' : 'supervisor';
+    if (!STAFF_CANCELLABLE.includes(t.status)) {
+        toast('Este viaje ya no se puede cancelar.', 'error');
+        return false;
+    }
+    let cancelledTrip = null;
     try {
-        await callFn('cancelTrip', { tripId: t.id, reason, asStaff: true });
-    } catch (e) {
-        const code = String(e?.code || '');
-        // Función vieja aún desplegada (no conoce staff) o sin red de functions: las reglas permiten a staff actualizar.
-        const fallback = /permission-denied|not-found|internal|unavailable|unimplemented/.test(code) && STAFF_CANCELLABLE.includes(t.status);
-        if (!fallback) { toast(`No se pudo cancelar: ${errMsg(e)}`, 'error'); return false; }
-        try {
-            const fs = DEPS.firestore || await import(FS_URL);
-            const ref = fs.doc(DEPS.db, 'artifacts', DEPS.appId, 'public', 'data', 'trips', t.id);
-            await fs.updateDoc(ref, {
-                status: 'cancelled', cancelledBy: u.uid || null, cancelledByRole: role,
-                cancelledByName: prof.name || u.email || null, cancelReason: reason || null, cancelledByStaff: true,
-                cancelledFromStatus: t.status, cancelledAt: fs.serverTimestamp(), cancelledAtMs: Date.now(),
-                lastDriverId: t.driverId || t.lastDriverId || null, lastDriverName: t.driverName || t.lastDriverName || null,
-                offeredToDriverId: null, offeredToDriverName: null, candidateDriverIds: [], offerSentAt: null
+        const result = await cancelStaffTripPreferCloud({ trip: t, reason, cloud: window.hrTripCloud });
+        if (result.via === 'd1') {
+            cancelledTrip = result.trip;
+            mirrorStaffCancelToFirestore(t, reason, role, u, prof).catch((err) => {
+                console.warn('[viajes] espejo Firestore tras cancelar D1', err?.message || err);
             });
             window.hrNotifyTripChanged?.(t.id);
-            const msg = reason ? `HonduRaite canceló tu viaje. Motivo: ${reason}` : 'HonduRaite canceló tu viaje.';
-            if (t.clientId && !String(t.clientId).startsWith('guest_')) {
-                const nref = fs.doc(fs.collection(DEPS.db, 'artifacts', DEPS.appId, 'public', 'data', 'notifications'));
-                await fs.setDoc(nref, {
-                    targetRole: 'client', targetUserId: String(t.clientId), targetUserName: clientName(t), personal: true,
-                    sendPush: true, broadcastPush: false, pushDispatched: false, type: 'staff_trip_cancelled', tripId: t.id,
-                    title: 'Tu viaje fue cancelado', body: msg, message: msg, tag: `staff-cancel-${t.id}`,
-                    sentBy: u.uid || null, sentByName: myProfile().name || 'Staff',
-                    createdAt: fs.serverTimestamp(), createdAtMs: Date.now()
-                }).catch(() => {});
+        } else {
+            try {
+                await callFn('cancelTrip', { tripId: t.id, reason, asStaff: true });
+            } catch (e) {
+                const code = String(e?.code || '');
+                const fallback = /permission-denied|not-found|internal|unavailable|unimplemented/.test(code) && STAFF_CANCELLABLE.includes(t.status);
+                if (!fallback) { toast(`No se pudo cancelar: ${errMsg(e)}`, 'error'); return false; }
+                try {
+                    await mirrorStaffCancelToFirestore(t, reason, role, u, prof);
+                    window.hrNotifyTripChanged?.(t.id);
+                    const msg = reason ? `HonduRaite canceló tu viaje. Motivo: ${reason}` : 'HonduRaite canceló tu viaje.';
+                    if (t.clientId && !String(t.clientId).startsWith('guest_')) {
+                        const fs = DEPS.firestore || await import(FS_URL);
+                        const nref = fs.doc(fs.collection(DEPS.db, 'artifacts', DEPS.appId, 'public', 'data', 'notifications'));
+                        await fs.setDoc(nref, {
+                            targetRole: 'client', targetUserId: String(t.clientId), targetUserName: clientName(t), personal: true,
+                            sendPush: true, broadcastPush: false, pushDispatched: false, type: 'staff_trip_cancelled', tripId: t.id,
+                            title: 'Tu viaje fue cancelado', body: msg, message: msg, tag: `staff-cancel-${t.id}`,
+                            sentBy: u.uid || null, sentByName: myProfile().name || 'Staff',
+                            createdAt: fs.serverTimestamp(), createdAtMs: Date.now()
+                        }).catch(() => {});
+                    }
+                } catch (e2) { toast(`No se pudo cancelar: ${errMsg(e2)}`, 'error'); return false; }
             }
-        } catch (e2) { toast(`No se pudo cancelar: ${errMsg(e2)}`, 'error'); return false; }
+        }
+    } catch (e) {
+        toast(`No se pudo cancelar: ${staffCancelErrorMessage(e)}`, 'error');
+        return false;
     }
-    const tr = ST.trips.find((x) => x.id === t.id);
-    if (tr) Object.assign(tr, { status: 'cancelled', cancelledByRole: role, cancelReason: reason || null, cancelledByStaff: true });
+    markCancelledOnBoard(t.id, markStaffCancelledTrip(t, { reason, role, cancelled: cancelledTrip }));
     toast('Viaje cancelado. Se avisó al pasajero' + (t.driverId ? ' y el conductor quedó libre.' : '.'), 'success');
     render();
     return true;
