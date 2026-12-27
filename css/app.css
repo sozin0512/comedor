@@ -18134,10 +18134,10 @@
         }
 
         .fare-offer-stepper { margin: 0.35rem 0 0.55rem; text-align: center; }
-        .fare-offer-suggest, .fare-offer-hint { margin: 0.2rem 0; font-size: 0.72rem; font-weight: 700; color: #475569; }
+        .fare-offer-suggest, .fare-offer-hint { margin: 0.2rem 0; font-size: 0.72rem; font-weight: 700; color: #dbeafe; }
         .fare-offer-row { display: flex; align-items: center; justify-content: center; gap: 0.6rem; margin: 0.35rem 0; }
-        .fare-offer-step { width: 2.6rem; height: 2.6rem; border-radius: 999px; border: 1px solid #cbd5e1; background: #fff; font-size: 1.3rem; font-weight: 900; }
-        .fare-offer-value { min-width: 5.5rem; font-size: 1.35rem; font-weight: 900; color: #0f172a; }
+        .fare-offer-step { width: 2.6rem; height: 2.6rem; border-radius: 999px; border: 1px solid #cbd5e1; background: #fff; font-size: 1.3rem; font-weight: 900; display: inline-flex; align-items: center; justify-content: center; line-height: 1; color: #0f172a !important; }
+        .fare-offer-value { min-width: 5.5rem; font-size: 1.35rem; font-weight: 900; color: #ffffff; }
 
         .client-trip-cancel-btn {
             margin-top: 0.55rem;
@@ -28124,8 +28124,19 @@ body.client-mode .trip-fare-card::after {
     content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 4px;
     background: linear-gradient(90deg, #1e6bd6 0 33%, #fff 33% 66%, #1e6bd6 66%);
 }
-body.client-mode .trip-fare-card .fare-price-hero { font-style: italic; text-shadow: 0 2px 14px rgba(59, 139, 255, 0.45); }
+body.client-mode .trip-fare-card .fare-price-hero { font-style: italic; text-shadow: 0 2px 14px rgba(59, 139, 255, 0.45); color: #ffffff !important; }
 body.client-mode .trip-fare-card .fare-card-label { color: #bcd4ff !important; }
+/* Dígitos en Chrome: font-variant-emoji:emoji global pinta 0-9 con Noto Color Emoji y el color CSS no aplica. */
+#fare-card, #fare-card * { font-variant-emoji: text !important; }
+#fare-card .fare-price-hero,
+#fare-card .fare-offer-value,
+#fare-card .fare-offer-suggest b { color: #ffffff !important; }
+#fare-card .fare-offer-suggest,
+#fare-card .fare-offer-hint,
+#fare-card .fare-route-summary,
+#fare-card .fare-eta-line,
+#fare-card .fare-extra-line { color: rgba(255, 255, 255, 0.92) !important; }
+#fare-card .fare-offer-step { display: inline-flex; align-items: center; justify-content: center; line-height: 1; color: #0f172a !important; }
 body.client-mode .trip-fare-card .fare-request-btn {
     background: #fff !important; color: #0a1f44 !important; font-size: 0.8rem !important;
     box-shadow: 0 8px 20px rgba(59, 139, 255, 0.35) !important;

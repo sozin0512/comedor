@@ -7175,6 +7175,7 @@ window.recoverGoogleMapAfterResume = function recoverGoogleMapAfterResume(reason
             if (!window.currentRoutePolyline) {
                 if (!force && window.shouldPreserveDriverNavRoute?.()) return false;
                 window.currentRouteFullPath = null;
+                window._routePolylineSignature = null;
                 return true;
             }
             if (Array.isArray(window.currentRoutePolyline)) {
@@ -7183,6 +7184,7 @@ window.recoverGoogleMapAfterResume = function recoverGoogleMapAfterResume(reason
                 window.currentRoutePolyline.setMap?.(null);
             }
             window.currentRoutePolyline = null;
+            window._routePolylineSignature = null;
             if (!force && window.shouldPreserveDriverNavRoute?.()) {
                 return false;
             }
@@ -7271,6 +7273,7 @@ window.recoverGoogleMapAfterResume = function recoverGoogleMapAfterResume(reason
                 window.currentRoutePolyline.setMap?.(null);
             }
             window.currentRoutePolyline = null;
+            window._routePolylineSignature = null;
         };
 
         /**
@@ -9977,44 +9980,95 @@ window.recoverGoogleMapAfterResume = function recoverGoogleMapAfterResume(reason
                 : (passengerTrack ? (window.currentDriverTrackPos || path[0] || null) : null);
             const useProgressRoute = (driverNav || passengerTrack) && progressPos && path.length >= 2;
 
+            let skipRouteFit = false;
             if (useProgressRoute) {
                 window.drawProgressRouteOnMap(route, progressPos, { driverNav, passengerTrack });
             } else {
-                window.clearRoutePolylines();
                 // Oferta conductor: tramos de color (🚗 ámbar ti→cliente + 📍 verde ruta del cliente)
                 const previewLegs = Array.isArray(route.previewLegs)
                     ? route.previewLegs.filter((leg) => Array.isArray(leg?.path) && leg.path.length >= 2)
                     : [];
-                if (driverOfferPreview && previewLegs.length > 0) {
-                    const polylines = previewLegs.map((leg) => new google.maps.Polyline({
-                        path: leg.path,
-                        geodesic: true,
-                        strokeColor: leg.color || (leg.role === 'toPickup' ? '#f59e0b' : '#059669'),
-                        strokeOpacity: leg.role === 'toPickup' ? 0.95 : 0.9,
-                        strokeWeight: leg.role === 'toPickup' ? 8 : 7,
-                        map: window.gMap,
-                        zIndex: leg.role === 'toPickup' ? 4 : 3
-                    }));
-                    window.currentRoutePolyline = polylines;
-                } else if (typeof route.createPolylines === 'function') {
-                    const polylines = route.createPolylines();
-                    polylines.forEach(p => p.setMap(window.gMap));
-                    window.currentRoutePolyline = polylines;
-                } else if (path.length) {
-                    window.currentRoutePolyline = new google.maps.Polyline({
+                const singleStyle = {
+                    color: driverNav ? '#1a73e8' : (driverOfferPreview ? '#059669' : '#2563eb'),
+                    opacity: driverOfferPreview ? 0.88 : 0.95,
+                    weight: driverNav ? 10 : (driverOfferPreview ? 7 : 8),
+                };
+                const canReuseSingle = !(driverOfferPreview && previewLegs.length > 0)
+                    && typeof route.createPolylines !== 'function'
+                    && path.length >= 2;
+                const guard = window.__hrRouteFlickerGuard;
+                const decision = canReuseSingle && guard?.routeRedrawDecision
+                    ? guard.routeRedrawDecision({
                         path,
-                        geodesic: path.length < 3,
-                        strokeColor: driverNav ? '#1a73e8' : (driverOfferPreview ? '#059669' : '#2563eb'),
-                        strokeOpacity: driverOfferPreview ? 0.88 : 0.95,
-                        strokeWeight: driverNav ? 10 : (driverOfferPreview ? 7 : 8),
-                        map: window.gMap
-                    });
+                        style: singleStyle,
+                        currentPolyline: window.currentRoutePolyline,
+                        currentSignature: window._routePolylineSignature,
+                        isSearching: document.body.classList.contains('is-searching'),
+                    })
+                    : { action: 'recreate', signature: null, skipFit: false };
+
+                if (decision.action === 'skip') {
+                    skipRouteFit = !!decision.skipFit;
+                } else if (decision.action === 'update') {
+                    try {
+                        window.currentRoutePolyline.setOptions({
+                            geodesic: path.length < 3,
+                            strokeColor: singleStyle.color,
+                            strokeOpacity: singleStyle.opacity,
+                            strokeWeight: singleStyle.weight,
+                        });
+                        window.currentRoutePolyline.setPath(path);
+                        window._routePolylineSignature = decision.signature;
+                    } catch (_) {
+                        window.clearRoutePolylines();
+                        window.currentRoutePolyline = new google.maps.Polyline({
+                            path,
+                            geodesic: path.length < 3,
+                            strokeColor: singleStyle.color,
+                            strokeOpacity: singleStyle.opacity,
+                            strokeWeight: singleStyle.weight,
+                            map: window.gMap
+                        });
+                        window._routePolylineSignature = decision.signature;
+                    }
+                } else {
+                    window.clearRoutePolylines();
+                    if (driverOfferPreview && previewLegs.length > 0) {
+                        const polylines = previewLegs.map((leg) => new google.maps.Polyline({
+                            path: leg.path,
+                            geodesic: true,
+                            strokeColor: leg.color || (leg.role === 'toPickup' ? '#f59e0b' : '#059669'),
+                            strokeOpacity: leg.role === 'toPickup' ? 0.95 : 0.9,
+                            strokeWeight: leg.role === 'toPickup' ? 8 : 7,
+                            map: window.gMap,
+                            zIndex: leg.role === 'toPickup' ? 4 : 3
+                        }));
+                        window.currentRoutePolyline = polylines;
+                        window._routePolylineSignature = null;
+                    } else if (typeof route.createPolylines === 'function') {
+                        const polylines = route.createPolylines();
+                        polylines.forEach(p => p.setMap(window.gMap));
+                        window.currentRoutePolyline = polylines;
+                        window._routePolylineSignature = null;
+                    } else if (path.length) {
+                        window.currentRoutePolyline = new google.maps.Polyline({
+                            path,
+                            geodesic: path.length < 3,
+                            strokeColor: singleStyle.color,
+                            strokeOpacity: singleStyle.opacity,
+                            strokeWeight: singleStyle.weight,
+                            map: window.gMap
+                        });
+                        window._routePolylineSignature = decision.signature
+                            || guard?.routePolylineSignature?.(path, singleStyle)
+                            || null;
+                    }
                 }
             }
 
             const fitPath = path;
             // Preview de oferta O viaje activo con fitRoute: encuadrar ruta completa
-            const shouldFitRoute = fitPath?.length
+            const shouldFitRoute = !skipRouteFit && fitPath?.length
                 && (
                     (!driverNav && !passengerTrack)
                     || options.fitRoute === true
@@ -10578,9 +10632,31 @@ window.recoverGoogleMapAfterResume = function recoverGoogleMapAfterResume(reason
 
         // Coloca ambos marcadores a la vez (útil después de calcular ruta)
         window.placeRouteMarkers = (originLatLng, destLatLng) => {
-            window.clearOriginDestinationMarkers();
-            if (originLatLng) window.placePickupMarker(originLatLng, 'A - Origen');
-            if (destLatLng) window.placeDestinationMarker(destLatLng, 'B - Destino');
+            const plan = window.__hrRouteFlickerGuard?.placeRouteMarkersPlan?.(originLatLng, destLatLng) || {
+                clearOrigin: !originLatLng,
+                clearDest: !destLatLng,
+                placeOrigin: !!originLatLng,
+                placeDest: !!destLatLng,
+            };
+            const detach = (marker) => {
+                if (!marker) return;
+                try {
+                    if (marker.map !== undefined) marker.map = null;
+                    else marker.setMap?.(null);
+                } catch (_) {}
+            };
+            if (plan.clearOrigin && window.originMarker) {
+                detach(window.originMarker);
+                window.originMarker = null;
+                window._originMarkerKey = null;
+            }
+            if (plan.clearDest && window.targetMarker) {
+                detach(window.targetMarker);
+                window.targetMarker = null;
+                window._targetMarkerKey = null;
+            }
+            if (plan.placeOrigin) window.placePickupMarker(originLatLng, 'A - Origen');
+            if (plan.placeDest) window.placeDestinationMarker(destLatLng, 'B - Destino');
         };
 
         window.clearStopMarkers = () => {
