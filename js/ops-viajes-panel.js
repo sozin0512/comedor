@@ -12,6 +12,8 @@
  * «Vista anterior» sigue disponible con el enlace del encabezado.
  */
 
+import { customerContactModel } from './supervisor-client-contact.mjs?v=2026.10.26.170';
+
 const FS_URL = 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
 const FN_URL = 'https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js';
 const ADMIN_EMAIL = 'josuesoza0513@gmail.com';
@@ -595,6 +597,16 @@ function tripPersonName(t, role) {
     return `${role === 'client' ? 'Pasajero' : 'Conductor'} ${shortId(uid)}`;
 }
 const clientName = (t) => tripPersonName(t, 'client');
+function customerContactHtml(t, { compact = false } = {}) {
+    const user = t?.clientId ? (ST.users.get(t.clientId) || {}) : {};
+    const contact = customerContactModel(t || {}, {
+        userPhone: user.phone || user.phoneNumber || '',
+        code: shortId(t?.id),
+        serviceLabel: svcLabel(t || {}),
+    });
+    if (contact.missing) return '<span class="vj-wa-miss">Sin tel.</span>';
+    return `<span class="vj-wa${compact ? ' vj-wa--compact' : ''}"><span class="vj-wa-phone">${esc(contact.display)}</span><a class="vj-wa-btn" href="${esc(contact.href)}" target="_blank" rel="noopener noreferrer"><i class="fab fa-whatsapp" aria-hidden="true"></i> WhatsApp</a></span>`;
+}
 const driverName = (t) => tripPersonName(t, 'driver');
 function statusTag(t) {
     if (t.trashedAtMs) return '<span class="vj-tag dark">En papelera</span>';
@@ -787,6 +799,7 @@ function liveCard(t, health) {
           <div style="font-weight:700;font-size:14px" class="vj-ellip">${esc(svcLabel(t))} · ${shortId(t.id)}${testTag(t)}${resends ? ` <span class="vj-tag blue">Reenviado ${resends}×</span>` : ''}</div>
           <div class="vj-sub vj-ellip">${esc(placeOf(t, 'origin'))} → ${esc(placeOf(t, 'destination'))}</div>
           <div class="vj-row" style="gap:5px;margin-top:4px"><span class="vj-tag">${esc(city)}</span><span class="vj-tag">${esc(clientName(t))}</span>${t.driverId ? `<span class="vj-tag blue">${esc(driverName(t) || 'Conductor')}</span>` : ''}<span class="vj-tag">${fmtL0(priceOf(t))}</span></div>
+          <div class="vj-wa-row">${customerContactHtml(t)}</div>
         </div>
         ${ring}
       </div>
@@ -923,7 +936,7 @@ function histRow(t) {
       <td class="vj-mut">${fmtDateTime(createdMs(t))}</td>
       <td><span class="vj-row" style="gap:7px;flex-wrap:nowrap">${svcIcon(k, 24)}<b>${esc(svcLabel(t))}</b></span></td>
       <td class="vj-route">${esc(placeOf(t, 'origin'))} → ${esc(placeOf(t, 'destination'))}</td>
-      <td><div>${tk === 'company' ? '<span class="vj-tag pur">Cuenta empresa</span>' : tk === 'test' ? '<span class="vj-tag warn">Prueba</span>' : esc(clientName(t))}</div><div class="vj-sub" style="font-size:10.5px">${esc(driverName(t) || 'sin conductor')}</div></td>
+      <td><div>${tk === 'company' ? '<span class="vj-tag pur">Cuenta empresa</span>' : tk === 'test' ? '<span class="vj-tag warn">Prueba</span>' : esc(clientName(t))}</div><div class="vj-sub" style="font-size:10.5px">${esc(driverName(t) || 'sin conductor')}</div><div class="vj-wa-row">${customerContactHtml(t, { compact: true })}</div></td>
       <td class="r">${kmCell}</td>
       <td class="r"><b>${fmtL(priceOf(t))}</b></td>
       <td class="r">${commCell}</td>
@@ -1368,7 +1381,8 @@ function renderScheduled() {
         return `<div class="vj-card vj-sched">
           ${svcIcon(svcKey(t), 36)}
           <div style="flex:1;min-width:0"><div style="font-weight:700">${esc(svcLabel(t))} · ${shortId(t.id)}${testTag(t)}</div>
-            <div class="vj-sub vj-ellip">${esc(placeOf(t, 'origin'))} → ${esc(placeOf(t, 'destination'))} · ${esc(clientName(t))}</div></div>
+            <div class="vj-sub vj-ellip">${esc(placeOf(t, 'origin'))} → ${esc(placeOf(t, 'destination'))} · ${esc(clientName(t))}</div>
+            <div class="vj-wa-row">${customerContactHtml(t, { compact: true })}</div></div>
           <div style="text-align:right"><b class="num">${fmtDayShort(s)} · ${fmtTime(s)}</b><div class="vj-sub">${soon ? `<b style="color:var(--warn)">en ${fmtWait(s - now)}</b>` : `en ${fmtWait(s - now)}`}</div></div>
           <span>${t.driverId ? `<span class="vj-tag blue">${esc(driverName(t) || 'Conductor')}</span>` : '<span class="vj-tag warn">Sin conductor</span>'}</span>
           <div class="vj-row" style="gap:6px">${t.driverId ? '' : `<button class="vj-b o" data-act="assign" data-id="${esc(t.id)}">Asignar</button>`}<button class="vj-b g" data-act="detail" data-id="${esc(t.id)}">Detalle</button></div>
@@ -1495,7 +1509,8 @@ function detailBody(t, { k, cause, devCause, chat, price, paid, pinVisible, c, t
     <div class="vj-row" style="flex-wrap:nowrap;align-items:flex-start">
       ${svcIcon(k, 36)}
       <div style="flex:1;min-width:0"><div style="font-weight:800;font-size:16px">Viaje ${shortId(t.id)} · ${esc(svcLabel(t))}${testTag(t)}</div>
-        <div class="vj-sub">${fmtDayYear(createdMs(t))} · ${esc(cityOf(t).name)} · ${esc(clientName(t))} · ${t.driverId ? esc(driverName(t) || 'Conductor') : 'sin conductor'}</div></div>
+        <div class="vj-sub">${fmtDayYear(createdMs(t))} · ${esc(cityOf(t).name)} · ${esc(clientName(t))} · ${t.driverId ? esc(driverName(t) || 'Conductor') : 'sin conductor'}</div>
+        <div class="vj-wa-row">${customerContactHtml(t)}</div></div>
       ${statusTag(t)}
       <button class="vj-b g" data-act="closeDetail" aria-label="Cerrar" style="padding:5px 9px">✕</button>
     </div>
@@ -1558,7 +1573,8 @@ function renderReview() {
           ${svcIcon(svcKey(t), 30)}
           <div style="flex:1;min-width:0"><div class="vj-ellip"><b>${shortId(t.id)}</b> <span class="vj-sub">· ${fmtDayShort(createdMs(t))} · ${fmtTime(createdMs(t))}</span>${testTag(t)}</div>
             <div class="vj-sub vj-ellip" style="color:var(--ink)">${esc(placeOf(t, 'origin'))} → ${esc(placeOf(t, 'destination'))}</div>
-            <div class="vj-row" style="gap:4px;margin-top:3px">${tags.join('')}</div></div>
+            <div class="vj-row" style="gap:4px;margin-top:3px">${tags.join('')}</div>
+            <div class="vj-wa-row">${customerContactHtml(t, { compact: true })}</div></div>
           <div style="text-align:right"><div class="vj-sub" style="font-size:10px">${t.status === 'completed' ? 'Cobrado' : 'Precio base'}</div><b class="num">${fmtL(priceOf(t))}</b></div>
         </div>`;
     }).join('');
@@ -1591,7 +1607,8 @@ function renderTrash() {
           <span class="vj-ck ${on ? 'on' : ''}" data-act="checkTrash" data-id="${esc(t.id)}" style="cursor:pointer">${on ? '✓' : ''}</span>
           ${svcIcon(svcKey(t), 30)}
           <div style="flex:1;min-width:0"><div class="vj-ellip"><b>${shortId(t.id)}</b> · ${esc(svcLabel(t))} <span class="vj-sub">· ${fmtDateTime(createdMs(t))}</span></div>
-            <div class="vj-sub vj-ellip">${esc(placeOf(t, 'origin'))} → ${esc(placeOf(t, 'destination'))} · movido por ${esc(t.trashedByName || 'staff')} el ${fmtDayShort(t.trashedAtMs)}</div></div>
+            <div class="vj-sub vj-ellip">${esc(placeOf(t, 'origin'))} → ${esc(placeOf(t, 'destination'))} · movido por ${esc(t.trashedByName || 'staff')} el ${fmtDayShort(t.trashedAtMs)}</div>
+            <div class="vj-wa-row">${customerContactHtml(t, { compact: true })}</div></div>
           <div style="text-align:right"><b class="num">${fmtL(priceOf(t))}</b><div class="vj-sub">${left} día${left === 1 ? '' : 's'} para borrarse</div></div>
           <button class="vj-b o" data-act="restore" data-id="${esc(t.id)}">Restaurar</button>
         </div>`;
@@ -1834,11 +1851,16 @@ function phoneOf(uid) {
 function openContact(id) {
     const t = ST.trips.find((x) => x.id === id);
     if (!t) return;
-    const ph = phoneOf(t.clientId) || String(t.clientPhone || '').replace(/[^\d+]/g, '');
+    const user = t.clientId ? (ST.users.get(t.clientId) || {}) : {};
+    const contact = customerContactModel(t, {
+        userPhone: user.phone || user.phoneNumber || phoneOf(t.clientId),
+        code: shortId(t.id),
+        serviceLabel: svcLabel(t),
+    });
     openModal(`<h4>Contactar a ${esc(clientName(t))}</h4>
       <p class="vj-sub" style="margin:0 0 8px">Viaje ${shortId(t.id)} · ${statusTag(t)}</p>
       <div class="row"><span>Aviso dentro de la app (push)</span><button class="vj-b" data-act2="push">Escribir aviso</button></div>
-      ${ph ? `<div class="row"><span>Llamar <b>${esc(ph)}</b></span><a class="vj-b o" href="tel:${esc(ph)}">Llamar</a></div>` : '<div class="row"><span class="vj-sub">Sin teléfono guardado.</span></div>'}
+      ${contact.missing ? '<div class="row"><span class="vj-sub">Sin tel.</span></div>' : `<div class="row"><span>Teléfono <b>${esc(contact.display)}</b></span><span class="vj-row" style="gap:6px"><a class="vj-b o" href="tel:${esc(contact.digits)}">Llamar</a><a class="vj-wa-btn" href="${esc(contact.href)}" target="_blank" rel="noopener noreferrer"><i class="fab fa-whatsapp" aria-hidden="true"></i> WhatsApp</a></span></div>`}
       <div class="vj-row" style="justify-content:flex-end;margin-top:12px"><button class="vj-b g" data-close>Cerrar</button></div>`,
     (m) => m.querySelector('[data-act2="push"]').addEventListener('click', () => { closeModal(); notifyPassenger(t.id); }));
 }
@@ -2055,6 +2077,7 @@ function openDetail(id) {
 }
 
 function onClick(e, scope) {
+    if (e.target.closest('a.vj-wa-btn')) return;
     const el = e.target.closest('[data-act]');
     if (!el || (scope && !scope.contains(el))) return;
     const act = el.dataset.act;

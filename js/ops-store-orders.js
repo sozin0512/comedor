@@ -12,6 +12,7 @@ import { collection, doc, onSnapshot, query, where, orderBy, limit, getDocs, get
 import { esc, money } from './delivery-zones-shared.js?v=2026.10.25.4';
 import { zoneDeliveriesViewHtml, ZONE_DELIVERY_CSS, isZoneBillingTrip } from './zone-delivery.js?v=2026.10.26.59';
 import { orderWaitChipHtml, injectWaitChipCss, startWaitTicker } from './trip-wait.js?v=2026.10.25.4';
+import { customerContactModel } from './supervisor-client-contact.mjs?v=2026.10.26.170';
 
 export const STAGES = [
     { id: 'recibido', label: 'Recibido', statuses: ['pending', 'accepted'], color: '#2563EB', limitMin: 10 },
@@ -109,8 +110,9 @@ export function normalizeTripAsStoreOrder(t) {
         storeName: t.storeName || d.storeName || t.clientName || 'Tienda',
         clientName: d.recipientName || t.destination || 'Cliente',
         recipientName: d.recipientName || '',
-        clientPhone: d.recipientPhone || t.clientPhone || '',
-        recipientPhone: d.recipientPhone || '',
+        clientPhone: d.recipientPhone || t.clientPhone || t.deliveryDetails?.recipientPhone || t.deliveryDetails?.senderPhone || '',
+        recipientPhone: d.recipientPhone || t.recipientPhone || t.deliveryDetails?.recipientPhone || '',
+        senderPhone: d.senderPhone || t.deliveryDetails?.senderPhone || '',
         deliveryAddress: d.deliveryAddress || t.destination || '',
         deliveryZoneId: t.deliveryZoneId || d.deliveryZoneId || null,
         deliveryZoneName: t.deliveryZoneName || d.deliveryZoneName || '',
@@ -179,6 +181,10 @@ export function reconcileStoreOrdersAndTrips(orders = [], trips = [], { now = Da
             if ((linkedTrip.lastDriverId || linkedTrip.driverId) && !o.lastDriverId) {
                 o.lastDriverId = linkedTrip.lastDriverId || linkedTrip.driverId;
                 o.lastDriverName = linkedTrip.lastDriverName || linkedTrip.driverName || o.lastDriverName || null;
+            }
+            if (!o.clientPhone && !o.recipientPhone) {
+                o.clientPhone = linkedTrip.clientPhone || linkedTrip.deliveryDetails?.recipientPhone || linkedTrip.recipientPhone || '';
+                o.recipientPhone = linkedTrip.recipientPhone || linkedTrip.deliveryDetails?.recipientPhone || o.clientPhone || '';
             }
         }
 
@@ -364,6 +370,14 @@ function statusLabelOf(o) {
     }
     return STATUS_LABEL[o.status] || o.status;
 }
+function orderContactHtml(o) {
+    const contact = customerContactModel(o || {}, {
+        code: shortId(o?.id),
+        serviceLabel: o?.storeName ? `pedido de ${o.storeName}` : 'pedido',
+    });
+    if (contact.missing) return '<div class="pd-wa-miss">Sin tel.</div>';
+    return `<div class="pd-wa"><span>${esc(contact.display)}</span><a class="vj-wa-btn" href="${esc(contact.href)}" target="_blank" rel="noopener noreferrer"><i class="fab fa-whatsapp" aria-hidden="true"></i> WhatsApp</a></div>`;
+}
 function liveCardHtml(o, now) {
     const st = stuckInfo(o, now); const since = stateSinceMs(o); const min = since ? Math.max(0, Math.floor((now - since) / 60000)) : null;
     const fee = feeOf(o); const isNew = S.alert?.id === o.id;
@@ -396,6 +410,7 @@ function liveCardHtml(o, now) {
         <b class="pd-store">${esc(o.storeName || 'Tienda')}</b>
         ${o.status === 'delivered' || o.status === 'cancelled' ? '' : `<div class="hr-wait-row">${orderWaitChipHtml(o)}</div>`}
         <div class="pd-sub">${esc(o.clientName || o.recipientName || 'Cliente')} · ${esc(items)}</div>
+        ${orderContactHtml(o)}
         <div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center">${zoneTagHtml(o)}${sourceTagHtml(o)}</div>
         <div class="pd-money"><span>Envío <b>${fee == null ? '—' : esc(money(fee))}</b></span><b>${esc(money(Number(o.itemsTotal || 0) + (fee || 0)))}</b></div>
         <div class="pd-foot ${st ? 'bad' : ''}">${tail} · ${o.paymentMethod === 'saldo' ? 'Puntos' : 'Efectivo'}</div>
@@ -481,7 +496,7 @@ function historyHtml() {
                     <button type="button" class="tz-btn ghost sm" style="font-size:10.5px;padding:2px 6px" data-pd="restore-driver" data-order-id="${esc(o.id)}" data-trip-id="${esc(o.tripId || o.lastTripId || '')}" data-driver-id="${esc(lastDrvId)}" data-driver-name="${esc(lastDrvName)}">🔄 ${lastDrvName ? esc(lastDrvName) : 'Repartidor'}</button>
                   </div>`
                 : '';
-            return `<tr><td>${esc(dayShort(dayKey(ms)))}</td><td>${esc(when(ms))}</td><td><code>${esc(shortId(o.id))}</code> ${sourceTagHtml(o)}</td><td><b>${esc(o.storeName || '')}</b></td><td>${esc(o.clientName || o.recipientName || '')}${lastDrvName ? `<br><small class="tz-mut">🛵 ${esc(lastDrvName)}</small>` : ''}</td><td>${zoneTagHtml(o)}</td>
+            return `<tr><td>${esc(dayShort(dayKey(ms)))}</td><td>${esc(when(ms))}</td><td><code>${esc(shortId(o.id))}</code> ${sourceTagHtml(o)}</td><td><b>${esc(o.storeName || '')}</b></td><td>${esc(o.clientName || o.recipientName || '')}${lastDrvName ? `<br><small class="tz-mut">🛵 ${esc(lastDrvName)}</small>` : ''}${orderContactHtml(o)}</td><td>${zoneTagHtml(o)}</td>
                 <td class="r">${esc(money(o.itemsTotal))}</td><td class="r">${fee == null ? '—' : esc(money(fee))}${o.deliveryFeeSource === 'distance' && fee != null ? '<br><small class="tz-mut">por km</small>' : ''}</td><td class="r"><b>${esc(money(Number(o.itemsTotal || 0) + (fee || 0)))}</b></td>
                 <td>${o.paymentMethod === 'saldo' ? 'Puntos' : 'Efectivo'}</td><td><span class="tz-tag ${st.id === 'entregado' ? 'ok' : st.id === 'cancelado' ? 'bad' : 'blue'}">${esc(STATUS_LABEL[o.status] || o.status)}</span>${rowActions}</td></tr>`;
         }).join('') || '<tr><td colspan="11" class="tz-mut">Sin pedidos con estos filtros.</td></tr>'}
