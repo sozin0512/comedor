@@ -33920,27 +33920,8 @@ window.passengerConfirmDestinationArrival = async function() {
     return;
   }
 
-  // Verificar distancia con ubicación actual del conductor (debe ser <= 1 km)
-  const driverPos = window.currentDriverTrackPos || window._lastDriverFirebasePos;
-  const destPos = window.currentPassengerTrackDest || { lat: activeTrip.destinationLat, lng: activeTrip.destinationLng };
-  let dist = 999999;
-  if (driverPos && destPos && destPos.lat) {
-    if (typeof window.getDistanceToNavPoint === 'function') {
-      dist = window.getDistanceToNavPoint(driverPos, destPos);
-    } else {
-      const dLat = (destPos.lat - driverPos.lat) * 111000;
-      const dLng = (destPos.lng - driverPos.lng) * 111000 * Math.cos((driverPos.lat || 0) * Math.PI / 180);
-      dist = Math.hypot(dLat, dLng);
-    }
-  }
   if (!activeTrip.driverArrivedDestination) {
     window.showToast?.('Espera a que el conductor presione "Llegué al destino".');
-    if (panel) panel.style.display = 'block';
-    return;
-  }
-  const destRadiusM = Number(window.TRIP_DEST_CONFIRM_RADIUS_M) || 1000;
-  if (dist > destRadiusM) {
-    window.showToast?.(`Solo puedes confirmar si el conductor está a ${destRadiusM} m o menos.`);
     if (panel) panel.style.display = 'block';
     return;
   }
@@ -44887,38 +44868,7 @@ window.cancelSetupAndLogout = () => {
             } catch (_) {}
 
             const pos = arrivalPos || window.currentDriverPos;
-            const pickup = typeof window.getTripPickupCoords === 'function'
-                ? window.getTripPickupCoords(activeTrip)
-                : (Number.isFinite(Number(activeTrip.originLat)) && Number.isFinite(Number(activeTrip.originLng))
-                    ? { lat: Number(activeTrip.originLat), lng: Number(activeTrip.originLng) }
-                    : null);
-            if (pickup && !pos) {
-                return window.showToast('No tenemos tu ubicación GPS. Activa la ubicación e intenta de nuevo.', 'error');
-            }
-            if (pickup && pos) {
-                let dist = window.getAccuracyAwareDistanceMeters?.(
-                    pos,
-                    pickup,
-                    arrivalAcc ?? window._driverLiveAccuracy,
-                    pickup.accuracy
-                );
-                if (!Number.isFinite(dist) && typeof window.getDistanceMetersBetween === 'function') {
-                    dist = window.getDistanceMetersBetween(pos, pickup);
-                }
-                if (!Number.isFinite(dist)) {
-                    const dLat = (pickup.lat - pos.lat) * 111000;
-                    const dLng = (pickup.lng - pos.lng) * 111000 * Math.cos((pos.lat || 0) * Math.PI / 180);
-                    dist = Math.hypot(dLat, dLng);
-                }
-                const pickupRadiusM = Number(window.TRIP_PICKUP_ARRIVAL_RADIUS_M) || 1000;
-                if (dist > pickupRadiusM) {
-                    const distLabel = dist >= 1000
-                        ? `${(dist / 1000).toFixed(1)} km`
-                        : `${Math.round(dist)} m`;
-                    const targetWho = isDeliveryTrip(activeTrip) ? 'del negocio' : 'del pasajero';
-                    return window.showToast(`Debes estar a 1 km o menos ${targetWho} (ahora ~${distLabel}).`, 'error');
-                }
-            }
+            // Llegada permitida a cualquier distancia GPS, incluso sin ubicación.
 
             try {
                 const now = Date.now();

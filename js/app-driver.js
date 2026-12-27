@@ -1,5 +1,9 @@
 /** Runtime conductor: llegada a origen/destino. Se carga tras el login de conductor. */
 import { doc, updateDoc as fsUpdateDoc, serverTimestamp } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
+import {
+    pickupArrivalButtonState,
+    destinationCompleteButtonState,
+} from './driver-arrival-gate.mjs?v=2026.10.26.177';
 
 /** Después de cambiar un viaje, el Worker avisa por push a la otra parte (ver storage.js). */
 function updateDoc(ref, ...args) {
@@ -16,10 +20,9 @@ export function installDriverRuntime() {
     const db = window.db;
     const appId = window.appId;
 
-// ==================== LLEGADA AL ORIGEN (1 km) / DESTINO (1 km) — CONDUCTOR → PASAJERO ====================
-const TRIP_PICKUP_ARRIVAL_RADIUS_M = Number(window.TRIP_PICKUP_ARRIVAL_RADIUS_M) || 1000;
+// ==================== LLEGADA AL ORIGEN / DESTINO — CONDUCTOR → PASAJERO ====================
+// El botón de llegada y el de finalizar se pueden tocar a cualquier distancia GPS.
 const TRIP_DEST_CONFIRM_RADIUS_M = Number(window.TRIP_DEST_CONFIRM_RADIUS_M) || 1000;
-window.TRIP_PICKUP_ARRIVAL_RADIUS_M = TRIP_PICKUP_ARRIVAL_RADIUS_M;
 window.TRIP_DEST_CONFIRM_RADIUS_M = TRIP_DEST_CONFIRM_RADIUS_M;
 /** Si la distancia real es menor que la suma de precisiones GPS, se considera “mismo punto”. */
 const GPS_COLOCATED_PAD_M = 18;
@@ -221,25 +224,18 @@ window.syncDriverPickupArrivalUi = (driverPos = null) => {
             pickup.accuracy
         )
         : Infinity;
-    const within = Number.isFinite(dist) && dist <= TRIP_PICKUP_ARRIVAL_RADIUS_M;
-
-    btns.forEach((el) => {
-        el.classList.toggle('is-disabled', !within);
-        el.setAttribute('aria-disabled', within ? 'false' : 'true');
+    const ui = pickupArrivalButtonState({
+        distM: dist,
+        hasPos: !!pos,
+        hasPickup: !!pickup,
+        isDelivery: isDeliv,
     });
 
-    if (!pickup) {
-        if (float) float.title = 'Ubicando punto de recogida…';
-    } else if (!pos) {
-        if (float) float.title = isDeliv ? 'Obteniendo GPS… botón activo a ≤ 1 km del negocio' : 'Obteniendo GPS… botón activo a ≤ 1 km del pasajero';
-    } else if (within) {
-        if (float) float.title = isDeliv ? 'Toca al llegar al negocio a recoger el pedido' : 'Toca para marcar llegada · arrastra para mover';
-    } else {
-        const distLabel = dist >= 1000
-            ? `${(dist / 1000).toFixed(1)} km`
-            : `${Math.round(dist)} m`;
-        if (float) float.title = `A ${distLabel} del ${isDeliv ? 'negocio' : 'pasajero'} · botón activo a ≤ 1 km`;
-    }
+    btns.forEach((el) => {
+        el.classList.toggle('is-disabled', ui.disabled);
+        el.setAttribute('aria-disabled', ui.disabled ? 'true' : 'false');
+    });
+    if (float) float.title = ui.title;
 };
 
 window.syncDriverDestinationArrivalUi = (driverPos = null) => {
@@ -296,13 +292,24 @@ window.syncDriverDestinationArrivalUi = (driverPos = null) => {
     const pos = driverPos || window.currentDriverPos;
     const dest = window.getTripDestinationCoords(trip);
     const dist = pos && dest ? window.getDistanceMetersBetween(pos, dest) : Infinity;
-    const within = Number.isFinite(dist) && dist <= TRIP_DEST_CONFIRM_RADIUS_M;
     const signaled = !!trip.driverArrivedDestination;
     if (!signaled) window._hrDestSignaledAt = 0;
 
     const legLabel = window.getTripRouteLegLabel?.(trip) || { isFinal: true, routeNum: 2, hasMultipleLegs: false };
     const pointLabel = legLabel.isFinal ? 'destino' : `punto ${legLabel.routeNum}`;
     const destSpans = destBtns.map((el) => el.querySelector('span')).filter(Boolean);
+    const isDeliv = !!window.isDeliveryTrip?.(trip);
+    const ui = destinationCompleteButtonState({
+        distM: dist,
+        hasPos: !!pos,
+        hasDest: !!dest,
+        signaled,
+        pointLabel,
+        isDelivery: isDeliv,
+        isFinal: !!legLabel.isFinal,
+        routeNum: legLabel.routeNum,
+        hasMultipleLegs: !!legLabel.hasMultipleLegs,
+    });
 
     if (signaled) {
         destBtns.forEach((el) => {
@@ -315,63 +322,25 @@ window.syncDriverDestinationArrivalUi = (driverPos = null) => {
         const sinceMs = Date.now() - (window._hrDestSignaledAt || (window._hrDestSignaledAt = Date.now()));
         destSpans.forEach((span) => { span.textContent = sinceMs > 6000 ? 'REINTENTAR FINALIZAR' : 'FINALIZANDO…'; });
         if (sinceMs <= 6000) setTimeout(() => { try { window.syncDriverDestinationArrivalUi?.(); } catch (_) {} }, 6500 - sinceMs);
-        if (float) float.title = 'Llegada registrada. Completando el viaje…';
-        if (hint) hint.innerHTML = '✅ Llegada registrada. Completando el viaje…';
+        if (float) float.title = ui.title;
+        if (hint) hint.innerHTML = ui.hintHtml;
         return;
     }
 
-    // Distancia en title (tooltip) + estado visual; sin disabled nativo (toques se pierden)
-    let titleMsg = 'Toca al llegar al destino · arrastra para mover';
-    if (!dest) {
-        titleMsg = legLabel.isFinal ? 'Ubicando destino del viaje…' : 'Ubicando siguiente punto…';
-    } else if (!pos) {
-        titleMsg = 'Obteniendo GPS… botón activo a ≤ 1 km del destino';
-    } else if (within) {
-        titleMsg = `A ${Math.round(dist)} m del ${pointLabel}. Toca para confirmar · arrastra para mover`;
-    } else {
-        const radiusLabel = TRIP_DEST_CONFIRM_RADIUS_M >= 1000
-            ? `${(TRIP_DEST_CONFIRM_RADIUS_M / 1000).toFixed(0)} km`
-            : `${TRIP_DEST_CONFIRM_RADIUS_M} m`;
-        const distLabel = dist >= 1000
-            ? `${(dist / 1000).toFixed(1)} km`
-            : `${Math.round(dist)} m`;
-        titleMsg = `A ${distLabel} del ${pointLabel} · botón activo a ≤ ${radiusLabel}`;
-    }
-    if (float) float.title = titleMsg;
-    if (panelDestBtn) panelDestBtn.title = titleMsg;
-    if (hint) {
-        if (!dest) {
-            hint.textContent = legLabel.isFinal ? 'Ubicando destino del viaje…' : 'Ubicando siguiente punto…';
-        } else if (!pos) {
-            hint.textContent = 'Obteniendo tu ubicación GPS…';
-        } else if (within) {
-            hint.innerHTML = `✅ A <b>${Math.round(dist)} m</b> del ${pointLabel}. Ya puedes presionar el botón.`;
-        } else {
-            const radiusLabel = TRIP_DEST_CONFIRM_RADIUS_M >= 1000
-                ? `${(TRIP_DEST_CONFIRM_RADIUS_M / 1000).toFixed(0)} km`
-                : `${TRIP_DEST_CONFIRM_RADIUS_M} m`;
-            const distLabel = dist >= 1000
-                ? `${(dist / 1000).toFixed(1)} km`
-                : `${Math.round(dist)} m`;
-            hint.innerHTML = `A <b>${distLabel}</b> del ${pointLabel}. Botón activo a ≤ ${radiusLabel}.`;
-        }
-    }
+    if (float) float.title = ui.title;
+    if (panelDestBtn) panelDestBtn.title = ui.title;
+    if (hint) hint.innerHTML = ui.hintHtml;
 
-    const blocked = !within || !dest || !pos;
-    const isDeliv = !!window.isDeliveryTrip?.(trip);
-    const destLabel = legLabel.isFinal
-        ? (isDeliv ? '✅ PEDIDO ENTREGADO' : 'LLEGUÉ AL DESTINO')
-        : (legLabel.hasMultipleLegs ? `LLEGUÉ AL PUNTO ${legLabel.routeNum}` : 'LLEGUÉ AL DESTINO');
     destBtns.forEach((el) => {
         el.disabled = false;
         el.removeAttribute('disabled');
-        el.dataset.blocked = blocked ? '1' : '0';
-        el.classList.toggle('is-disabled', blocked);
-        el.classList.toggle('is-arrival-blocked', blocked);
-        el.classList.toggle('opacity-60', blocked);
-        el.setAttribute('aria-disabled', blocked ? 'true' : 'false');
+        el.dataset.blocked = ui.disabled ? '1' : '0';
+        el.classList.toggle('is-disabled', ui.disabled);
+        el.classList.toggle('is-arrival-blocked', ui.disabled);
+        el.classList.toggle('opacity-60', ui.disabled);
+        el.setAttribute('aria-disabled', ui.disabled ? 'true' : 'false');
     });
-    destSpans.forEach((span) => { span.textContent = destLabel; });
+    destSpans.forEach((span) => { span.textContent = ui.destLabel; });
 };
 
 window.driverSignalDestinationArrival = async () => {
@@ -551,21 +520,19 @@ const hrDestArrivalInner = async () => {
         return await window.finishTrip?.({ skipConfirm: true });
     }
 
-    window.showToast?.('Verificando ubicación…', 'warning');
+    window.showToast?.('Confirmando llegada al destino…', 'warning');
     const pos = await hrDestFreshPos();
     const dest = window.getTripDestinationCoords(trip);
     const dist = pos && dest ? window.getDistanceMetersBetween(pos, dest) : Infinity;
-    // v.112 · Lejos del destino, sin destino con ubicación (viajes por horas) o sin GPS: antes el
-    // botón bloqueaba y el conductor terminaba CANCELANDO (el viaje no contaba). Ahora puede
-    // finalizar aquí con una confirmación; queda marcado para revisión del staff.
-    if (!pos || !dest || dist > TRIP_DEST_CONFIRM_RADIUS_M) {
-        // v134 · Este es el botón de «llegué al destino». Si el viaje acaba de iniciar o el conductor
-        // sigue en el punto de recogida, NO se ofrece finalizar: desde la v112 un toque de más tras
-        // el PIN abría la confirmación y el viaje se cerraba en el punto del cliente.
+    // Viajes por horas / sin pin de destino: confirmar cierre en el punto actual.
+    if (!dest) {
         const early = hrEarlyFinishBlock(trip, pos, dest, dist);
         if (early) return window.showToast?.(early, 'warning');
         return hrFinishHere(trip, { pos, dest, dist });
     }
+    // Evitar un toque accidental justo después del PIN o todavía en el punto de recogida.
+    const early = hrEarlyFinishBlock(trip, pos, dest, dist);
+    if (early) return window.showToast?.(early, 'warning');
 
     const legLabel = window.getTripRouteLegLabel?.(trip) || { isFinal: true, routeNum: 2 };
     const isDeliv = !!window.isDeliveryTrip?.(trip);
@@ -619,7 +586,7 @@ const hrDestArrivalInner = async () => {
 };
 
 // ==================== PANEL FIJO MINIMIZABLE PARA CLIENTE: CONFIRMAR LLEGADA AL DESTINO ====================
-// Se activa cuando el conductor marca llegada y está a <= 1 km del destino.
+// El pasajero confirma cuando el conductor marca llegada, a cualquier distancia.
 // Fijo en esquina + minimizable. Solo visible en fase destination para cliente.
 
 }
