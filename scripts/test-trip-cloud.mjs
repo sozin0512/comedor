@@ -25,7 +25,24 @@ const plain = plainTripValue({
 assert.deepEqual(plain.acceptedAt, { $ts: 1 });
 assert.equal(plain.offeredToDriverId, null);
 assert.equal(plain.createdAt, 1234);
-assert.equal(plainTripValue({ chat: { _methodName: 'arrayUnion' } }).chat, undefined);
+assert.deepEqual(
+    plainTripValue({ chat: { _methodName: 'arrayUnion', _elements: [{ text: 'hola', time: 1 }] } }).chat,
+    { $arrayUnion: [{ text: 'hola', time: 1 }] }
+);
+assert.deepEqual(
+    plainTripValue({ chat: { _methodName: 'arrayUnion', elements: [{ text: 'adios' }] } }).chat,
+    { $arrayUnion: [{ text: 'adios' }] }
+);
+assert.deepEqual(
+    plainTripValue({ declinedDriverIds: { methodName: 'arrayUnion', _elements: ['d1'] } }).declinedDriverIds,
+    { $arrayUnion: ['d1'] }
+);
+assert.deepEqual(
+    plainTripValue({ chat: { _methodName: 'arrayRemove', _elements: [{ id: 'm1' }] } }).chat,
+    { $arrayRemove: [{ id: 'm1' }] }
+);
+assert.equal(plainTripValue({ chat: { _methodName: 'arrayUnion' } }).chat.$arrayUnion.length, 0);
+assert.notEqual(plainTripValue({ chat: { _methodName: 'arrayUnion', _elements: [{ text: 'x' }] } }).chat, undefined);
 
 const merged = mergeOfferDocs(
     [{ id: 'a', data: () => ({ id: 'a', from: 'fs' }) }, { id: 'b', data: () => ({ id: 'b' }) }],

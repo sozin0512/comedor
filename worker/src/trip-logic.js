@@ -148,6 +148,37 @@ export function cancelTrip(trip, actor, now) {
 
 const DRIVER_STATUS = new Set(['accepted', 'in_progress', 'completed', 'cancelled', 'scheduled']);
 
+function sameUnionItem(a, b) {
+    if (a && b && typeof a === 'object' && typeof b === 'object' && a.id != null && b.id != null && a.id === b.id) {
+        return true;
+    }
+    if (a === b) return true;
+    try {
+        return JSON.stringify(a) === JSON.stringify(b);
+    } catch (_) {
+        return false;
+    }
+}
+
+function applyArrayUnion(prev, items) {
+    const next = Array.isArray(prev) ? [...prev] : [];
+    for (const item of Array.isArray(items) ? items : []) {
+        if (!next.some((existing) => sameUnionItem(existing, item))) next.push(item);
+    }
+    return next;
+}
+
+function applyArrayRemove(prev, items) {
+    const base = Array.isArray(prev) ? prev : [];
+    const remove = Array.isArray(items) ? items : [];
+    return base.filter((existing) => !remove.some((item) => sameUnionItem(existing, item)));
+}
+
+function arraySentinel(value, key) {
+    return !!(value && typeof value === 'object' && !Array.isArray(value)
+        && Array.isArray(value[key]) && Object.keys(value).length === 1);
+}
+
 export function applyTripPatch(trip, actor, patch, now) {
     if (!trip) throw fail(404, 'not-found', 'El viaje no existe.');
     const isClient = trip.clientId === actor.uid;
@@ -158,6 +189,14 @@ export function applyTripPatch(trip, actor, patch, now) {
     for (const [key, value] of Object.entries(src)) {
         if (IMMUTABLE.has(key)) continue;
         if (/^driverLive/.test(key)) continue;
+        if (arraySentinel(value, '$arrayUnion')) {
+            next[key] = applyArrayUnion(next[key], value.$arrayUnion);
+            continue;
+        }
+        if (arraySentinel(value, '$arrayRemove')) {
+            next[key] = applyArrayRemove(next[key], value.$arrayRemove);
+            continue;
+        }
         next[key] = value;
     }
     if (src.priceNum != null && Number(src.priceNum) !== Number(trip.priceNum)) {

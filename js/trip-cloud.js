@@ -49,13 +49,37 @@ export function tripBackendMode(config) {
     return 'auto';
 }
 
+function fieldValueMethod(value) {
+    return value?._methodName || value?.methodName || '';
+}
+
+function fieldValueElements(value) {
+    if (Array.isArray(value?._elements)) return value._elements;
+    if (Array.isArray(value?.elements)) return value.elements;
+    return [];
+}
+
 export function plainTripValue(value) {
     if (Array.isArray(value)) return value.map((item) => plainTripValue(item)).filter((item) => item !== undefined);
     if (value && typeof value === 'object') {
-        const method = value._methodName;
+        const method = fieldValueMethod(value);
         if (method === 'serverTimestamp') return { $ts: 1 };
         if (method === 'deleteField') return null;
-        if (typeof method === 'string') return undefined;
+        if (method === 'arrayUnion') {
+            return {
+                $arrayUnion: fieldValueElements(value)
+                    .map((item) => plainTripValue(item))
+                    .filter((item) => item !== undefined),
+            };
+        }
+        if (method === 'arrayRemove') {
+            return {
+                $arrayRemove: fieldValueElements(value)
+                    .map((item) => plainTripValue(item))
+                    .filter((item) => item !== undefined),
+            };
+        }
+        if (typeof method === 'string' && method) return undefined;
         if (typeof value.toMillis === 'function') {
             try { return value.toMillis(); } catch (_) {}
         }

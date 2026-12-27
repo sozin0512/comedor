@@ -16,9 +16,26 @@ import {
 
 /** Después de cambiar un viaje, el Worker avisa por push a la otra parte (ver storage.js). */
 function updateDoc(ref, ...args) {
+    const m = /(?:^|\/)public\/data\/trips\/([^/]+)$/.exec(String(ref?.path || ''));
+    const tripId = m ? m[1] : '';
+    const patch = args[0];
+    const cloud = typeof window !== 'undefined' ? window.hrTripCloud : null;
+    const cloudTrip = tripId && (cloud?.isCloud?.(tripId) || String(tripId).startsWith('t_'));
+    if (cloudTrip && args.length === 1 && cloud?.applyPatch) {
+        return cloud.applyPatch(tripId, patch).then((trip) => {
+            fsUpdateDoc(ref, ...args).catch(() => {});
+            window.hrNotifyTripChanged?.(tripId);
+            return trip;
+        }).catch((err) => {
+            if (cloud.mode?.() === 'cloudflare') throw err;
+            return fsUpdateDoc(ref, ...args).then((r) => {
+                window.hrNotifyTripChanged?.(tripId);
+                return r;
+            });
+        });
+    }
     return fsUpdateDoc(ref, ...args).then((r) => {
-        const m = /(?:^|\/)public\/data\/trips\/([^/]+)$/.exec(String(ref?.path || ''));
-        if (m) window.hrNotifyTripChanged?.(m[1]);
+        if (tripId) window.hrNotifyTripChanged?.(tripId);
         return r;
     });
 }

@@ -81,6 +81,7 @@ export function createTripEventsRuntime(env) {
         appId: config.appId,
         sendBatch: (jobs) => sendJobs({ projectId: config.projectId, getToken }, jobs),
         log: (...a) => console.log('[trip-event]', ...a),
+        tripStore: env.PUSH_DB ? createTripStore(env.PUSH_DB, { room: env.TRIP_ROOM }) : null,
     });
 }
 
