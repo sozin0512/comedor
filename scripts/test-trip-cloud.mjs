@@ -9,7 +9,7 @@ async function loadEsm(rel) {
     const src = fs.readFileSync(new URL(rel, import.meta.url), 'utf8');
     return import(`data:text/javascript;charset=utf-8,${encodeURIComponent(src)}`);
 }
-const { tripBackendMode, plainTripValue, mergeOfferDocs, createTripCloud, driverPollDecision } = await loadEsm('../js/trip-cloud.js');
+const { tripBackendMode, plainTripValue, mergeOfferDocs, createTripCloud, driverPollDecision, isD1CloudTrip, firestoreMirrorDecision } = await loadEsm('../js/trip-cloud.js');
 
 assert.equal(tripBackendMode({}), 'auto');
 assert.equal(tripBackendMode({ tripBackend: 'firestore' }), 'firestore');
@@ -61,9 +61,28 @@ assert.equal(driverPollDecision({ missing: true, cloudTrip: true }).leave, true)
 assert.equal(driverPollDecision({ missing: true, cloudTrip: false }).leave, false);
 assert.equal(driverPollDecision({ trip: { status: 'accepted' } }).leave, false);
 
+assert.equal(isD1CloudTrip({ id: 't_abc', backend: 'd1' }), true);
+assert.equal(isD1CloudTrip({ id: 't_abc' }), true);
+assert.equal(isD1CloudTrip({ id: 'legacy1' }), false);
+assert.equal(isD1CloudTrip({ id: 'legacy1' }, { isCloud: true }), true);
+assert.deepEqual(
+    firestoreMirrorDecision({ id: 't_abc', backend: 'd1', viewedBy: { a: 1 } }, { subscribedTripId: 't_abc' }),
+    { ignoreFirestore: true, subscribeD1: false }
+);
+assert.deepEqual(
+    firestoreMirrorDecision({ id: 't_abc', backend: 'd1' }, { subscribedTripId: '' }),
+    { ignoreFirestore: true, subscribeD1: true }
+);
+assert.deepEqual(
+    firestoreMirrorDecision({ id: 'legacy1', driverBids: { d1: { price: 90 } } }),
+    { ignoreFirestore: false, subscribeD1: false }
+);
+
 const app = fs.readFileSync(new URL('../js/app.js', import.meta.url), 'utf8');
 const config = fs.readFileSync(new URL('../js/config.js', import.meta.url), 'utf8');
 assert.match(app, /hrTripCloud\.create/);
+assert.match(app, /firestoreMirrorDecision/);
+assert.match(app, /window\.currentActiveTripData = activeTrip/);
 assert.match(app, /hrTripCloud\.accept/);
 assert.match(app, /hrTripCloud\.cancel/);
 assert.match(config, /tripBackend: 'auto'/);
