@@ -827,11 +827,6 @@ function getTripFloatDragHandle(el, key) {
 function runTripFloatTapAction(action) {
     if (action === 'toggle-chat') window.toggleChat?.();
     else if (action === 'arrived') {
-        const btn = document.getElementById('btn-driver-arrived');
-        if (btn?.classList.contains('is-disabled') || btn?.getAttribute('aria-disabled') === 'true') {
-            window.showToast?.(window.isDeliveryTrip?.(window.currentActiveTripData) ? 'El botón se activa cuando estés a 1 km o menos del negocio.' : 'El botón se activa cuando estés a 1 km o menos del pasajero.');
-            return;
-        }
         window.markArrival?.();
     } else if (action === 'arrived-dest') {
         // Toast de distancia / GPS lo maneja driverSignalDestinationArrival
