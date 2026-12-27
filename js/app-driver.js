@@ -3,7 +3,7 @@ import { doc, updateDoc as fsUpdateDoc, serverTimestamp } from 'https://www.gsta
 import {
     pickupArrivalButtonState,
     destinationCompleteButtonState,
-} from './driver-arrival-gate.mjs?v=2026.10.26.176';
+} from './driver-arrival-gate.mjs?v=2026.10.26.177';
 
 /** Después de cambiar un viaje, el Worker avisa por push a la otra parte (ver storage.js). */
 function updateDoc(ref, ...args) {

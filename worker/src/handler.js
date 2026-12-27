@@ -2,6 +2,7 @@ import { authorize, storedValue, publicObjectUrl } from './permissions.js';
 import { resolveAccess, actorFrom } from './staff.js';
 import { matchTripRoute } from './trip-http.js';
 import { matchVerificationRoute } from './verification-http.js';
+import { handleResolveMapLink } from './resolve-map-link.js';
 
 const MAX_BODY = 32 * 1024;
 
@@ -127,6 +128,9 @@ export function createHandler(deps) {
         }
         if (request.method === 'GET' && path === '/v1/supply' && deps.rideSupply) {
             return handleRideSupply(request, cors, url);
+        }
+        if (request.method === 'GET' && path === '/v1/resolve-map-link') {
+            return handleResolveMapLink(request, cors, json, { fetchImpl: deps.fetchImpl || fetch });
         }
         // Viaje en D1. notify-new y notify-event siguen abajo (no coinciden con esta ruta).
         if (deps.tripRequest && matchTripRoute(path)) {

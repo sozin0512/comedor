@@ -169,6 +169,12 @@ globalThis.maplibregl = {};
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'hr-shim-'));
 fs.copyFileSync(new URL('../js/osm-geo.js', import.meta.url), path.join(tmp, 'osm-geo.mjs'));
+fs.copyFileSync(new URL('../js/google-coords-parser.mjs', import.meta.url), path.join(tmp, 'google-coords-parser.mjs'));
+fs.writeFileSync(
+    path.join(tmp, 'google-coords-resolve.mjs'),
+    fs.readFileSync(new URL('../js/google-coords-resolve.mjs', import.meta.url), 'utf8')
+        .replace("from './osm-geo.js'", "from './osm-geo.mjs'")
+);
 fs.writeFileSync(
     path.join(tmp, 'osm-google-shim.mjs'),
     fs.readFileSync(new URL('../js/osm-google-shim.js', import.meta.url), 'utf8')
@@ -207,6 +213,6 @@ assert.equal(ml.removeSourceCalls, 1);
 assert.equal(ml.layers.size, 0);
 
 const version = JSON.parse(fs.readFileSync(new URL('../version.json', import.meta.url), 'utf8'));
-assert.equal(version.version, '2026.10.26.176');
+assert.equal(version.version, '2026.10.26.177');
 
 console.log('ok');

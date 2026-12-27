@@ -6,6 +6,11 @@
  */
 import { DELIVERY_CATEGORIES } from './trip-experience.js?v=2026.10.26.59';
 import { formatHondurasPhone, normalizeHondurasPhone } from './phone-utils.js?v=2026.10.26.59';
+import {
+    googleLocationSuggestion,
+    looksLikeGoogleLocationInput,
+    resolveGoogleLocationInput,
+} from './google-coords-resolve.mjs?v=2026.10.26.177';
 
 /** Negocio con nombre propio. Documentos y «otro» usan solo el origen. */
 export const DELIVERY_PLACE_CATEGORIES = ['comida', 'pulperia', 'farmacia'];
@@ -430,6 +435,26 @@ function placeSearchCenter() {
 }
 
 async function fetchPlaceSuggestions(text, category) {
+    if (looksLikeGoogleLocationInput(text)) {
+        const resolved = await resolveGoogleLocationInput(text).catch(() => null);
+        const suggestion = googleLocationSuggestion(resolved);
+        if (suggestion) {
+            return [{
+                main: suggestion.name,
+                secondary: suggestion.label,
+                prediction: {
+                    toPlace() {
+                        return {
+                            location: { lat: suggestion.lat, lng: suggestion.lng },
+                            formattedAddress: suggestion.name,
+                            displayName: suggestion.name,
+                            fetchFields: async () => {},
+                        };
+                    },
+                },
+            }];
+        }
+    }
     if (typeof google === 'undefined' || !google.maps?.importLibrary) return [];
     const lib = placeSuggest.lib || (placeSuggest.lib = await google.maps.importLibrary('places'));
     const Suggestion = lib.AutocompleteSuggestion;

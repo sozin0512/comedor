@@ -85,6 +85,6 @@ assert.doesNotMatch(floatSrc, /El botón se activa cuando estés a 1 km o menos/
 assert.match(floatSrc, /window\.markArrival\?\.\(\)/);
 
 const version = JSON.parse(fs.readFileSync(path.join(ROOT, 'version.json'), 'utf8'));
-assert.equal(version.version, '2026.10.26.176');
+assert.equal(version.version, '2026.10.26.177');
 
 console.log('ok');

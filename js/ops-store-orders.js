@@ -12,7 +12,7 @@ import { collection, doc, onSnapshot, query, where, orderBy, limit, getDocs, get
 import { esc, money } from './delivery-zones-shared.js?v=2026.10.25.4';
 import { zoneDeliveriesViewHtml, ZONE_DELIVERY_CSS, isZoneBillingTrip } from './zone-delivery.js?v=2026.10.26.59';
 import { orderWaitChipHtml, injectWaitChipCss, startWaitTicker } from './trip-wait.js?v=2026.10.25.4';
-import { customerContactModel } from './supervisor-client-contact.mjs?v=2026.10.26.176';
+import { customerContactModel } from './supervisor-client-contact.mjs?v=2026.10.26.177';
 
 export const STAGES = [
     { id: 'recibido', label: 'Recibido', statuses: ['pending', 'accepted'], color: '#2563EB', limitMin: 10 },

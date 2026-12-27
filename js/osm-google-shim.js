@@ -4,6 +4,25 @@
  * Se instala en window.google para que maps-init.js siga dibujando marcadores y la línea.
  */
 import { chooseSearchBias, drivingRoute, geocodeQuery, reverseGeocode, searchPlaces } from './osm-geo.js';
+import {
+    commitGoogleLocationOnField,
+    googleLocationSuggestion,
+    installGoogleCoordsResolver,
+    looksLikeGoogleLocationInput,
+    resolveGoogleLocationInput,
+} from './google-coords-resolve.mjs';
+
+installGoogleCoordsResolver();
+
+async function searchPlacesOrGoogleCoords(query, opts = {}) {
+    const q = String(query || '').trim();
+    if (looksLikeGoogleLocationInput(q)) {
+        const resolved = await resolveGoogleLocationInput(q).catch(() => null);
+        const suggestion = googleLocationSuggestion(resolved);
+        if (suggestion) return [suggestion];
+    }
+    return searchPlaces(q, opts);
+}
 
 const STYLE = 'https://tiles.openfreemap.org/styles/liberty';
 let seq = 0;
@@ -315,7 +334,17 @@ class Geocoder {
                 if (!place) return done([], 'ZERO_RESULTS');
                 return done([{ formatted_address: place.label, geometry: { location: new LatLng(place.lat, place.lng) } }], 'OK');
             }
-            const place = await geocodeQuery(req?.address || '');
+            const raw = req?.address || '';
+            if (looksLikeGoogleLocationInput(raw)) {
+                const resolved = await resolveGoogleLocationInput(raw);
+                if (resolved) {
+                    return done([{
+                        formatted_address: resolved.label,
+                        geometry: { location: new LatLng(resolved.lat, resolved.lng) },
+                    }], 'OK');
+                }
+            }
+            const place = await geocodeQuery(raw);
             if (!place) return done([], 'ZERO_RESULTS');
             return done([{ formatted_address: place.label, geometry: { location: new LatLng(place.lat, place.lng) } }], 'OK');
         };
@@ -358,14 +387,14 @@ const places = {
     AutocompleteService: class {
         getPlacePredictions(req, cb) {
             const bias = req?.locationBias?.center || currentSearchBias();
-            searchPlaces(req?.input || '', { bias }).then((list) => {
+            searchPlacesOrGoogleCoords(req?.input || '', { bias }).then((list) => {
                 cb(list.map(prediction), list.length ? 'OK' : 'ZERO_RESULTS');
             }).catch(() => cb([], 'ERROR'));
         }
     },
     AutocompleteSuggestion: {
         async fetchAutocompleteSuggestions(req) {
-            const list = await searchPlaces(req?.input || '', {
+            const list = await searchPlacesOrGoogleCoords(req?.input || '', {
                 bias: req?.locationBias?.center || currentSearchBias(),
             });
             return { suggestions: list.map((p) => ({ placePrediction: prediction(p) })) };
@@ -396,7 +425,7 @@ const places = {
             input.addEventListener('input', () => {
                 clearTimeout(timer);
                 timer = setTimeout(async () => {
-                    const list = await searchPlaces(input.value, { bias: currentSearchBias() }).catch(() => []);
+                    const list = await searchPlacesOrGoogleCoords(input.value, { bias: currentSearchBias() }).catch(() => []);
                     box.innerHTML = '';
                     list.forEach((p) => {
                         const b = document.createElement('button');
@@ -520,33 +549,64 @@ if (!customElements.get('gmp-place-autocomplete')) {
                 return true;
             };
             let timer = 0;
+            const pickPlace = (p) => {
+                input.value = String(p.label || '').replace(/^📍\s*/, '');
+                list.innerHTML = '';
+                list.hidden = true;
+                const ev = new Event('gmp-select', { bubbles: true });
+                ev.placePrediction = prediction({ ...p, label: input.value, name: p.name || input.value });
+                this._hrPlacePickedAt = Date.now();
+                this.dispatchEvent(ev);
+            };
+            const renderFound = (found) => {
+                list.innerHTML = '';
+                document.querySelectorAll('[role="listbox"]').forEach((other) => {
+                    if (other !== list) other.hidden = true;
+                });
+                found.forEach((p) => {
+                    const b = document.createElement('button');
+                    b.type = 'button';
+                    b.textContent = p.label;
+                    b.style.cssText = 'display:block;width:100%;text-align:left;padding:10px 12px;border:0;border-bottom:1px solid #f1f5f9;background:#fff;font:14px/1.3 system-ui';
+                    b.addEventListener('click', () => pickPlace(p));
+                    list.appendChild(b);
+                });
+                if (!found.length || !placeList()) list.hidden = true;
+            };
+            const runSearch = async (q, { immediate = false } = {}) => {
+                const found = await searchPlacesOrGoogleCoords(q, { bias: currentSearchBias() }).catch(() => []);
+                renderFound(found);
+                return found;
+            };
             input.addEventListener('input', () => {
                 clearTimeout(timer);
                 const q = input.value;
-                timer = setTimeout(async () => {
-                    const found = await searchPlaces(q, { bias: currentSearchBias() }).catch(() => []);
-                    list.innerHTML = '';
-                    document.querySelectorAll('[role="listbox"]').forEach((other) => {
-                        if (other !== list) other.hidden = true;
-                    });
-                    found.forEach((p) => {
-                        const b = document.createElement('button');
-                        b.type = 'button';
-                        b.textContent = p.label;
-                        b.style.cssText = 'display:block;width:100%;text-align:left;padding:10px 12px;border:0;border-bottom:1px solid #f1f5f9;background:#fff;font:14px/1.3 system-ui';
-                        b.addEventListener('click', () => {
-                            input.value = p.label;
-                            list.innerHTML = '';
-                            list.hidden = true;
-                            const ev = new Event('gmp-select', { bubbles: true });
-                            ev.placePrediction = prediction(p);
-                            this._hrPlacePickedAt = Date.now();
-                            this.dispatchEvent(ev);
-                        });
-                        list.appendChild(b);
-                    });
-                    if (!found.length || !placeList()) list.hidden = true;
-                }, 280);
+                const wait = looksLikeGoogleLocationInput(q) ? 40 : 280;
+                timer = setTimeout(() => { void runSearch(q); }, wait);
+            });
+            input.addEventListener('paste', () => {
+                setTimeout(async () => {
+                    const q = input.value;
+                    if (!looksLikeGoogleLocationInput(q)) return;
+                    const found = await runSearch(q, { immediate: true });
+                    if (found[0]?.googleCoords) pickPlace(found[0]);
+                }, 0);
+            });
+            input.addEventListener('keydown', (ev) => {
+                if (ev.key !== 'Enter') return;
+                const first = list.querySelector('button');
+                if (first && !list.hidden) {
+                    ev.preventDefault();
+                    first.click();
+                    return;
+                }
+                if (!looksLikeGoogleLocationInput(input.value)) return;
+                ev.preventDefault();
+                void commitGoogleLocationOnField(this, input.value);
+            });
+            input.addEventListener('blur', () => {
+                if (!looksLikeGoogleLocationInput(input.value)) return;
+                void commitGoogleLocationOnField(this, input.value);
             });
         }
     }

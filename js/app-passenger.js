@@ -73,7 +73,10 @@ async function resolveRouteEndpoint(el) {
 
     // Texto a medio escribir: nunca geocodificar (daba "City" → otro país/centro de ciudad y
     // esas respuestas tardías pisaban el lugar elegido).
-    if (el._routeEndpoint?.source === 'draft' && !window._hrResolveDraftForSubmit) return null;
+    const textPreview = window.readAutocompleteText?.(el) || el._routeEndpoint?.address || '';
+    const googleLike = typeof window.looksLikeGoogleLocationInput === 'function'
+        && window.looksLikeGoogleLocationInput(textPreview);
+    if (el._routeEndpoint?.source === 'draft' && !window._hrResolveDraftForSubmit && !googleLike) return null;
     const _pickMark = el._hrPlacePickedAt || 0;
     const text = window.readAutocompleteText?.(el) || el._routeEndpoint?.address || '';
     if (text.length >= 3) {
