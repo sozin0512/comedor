@@ -46,7 +46,7 @@ export function storeOrderCopy(orderId, order = {}) {
     };
 }
 
-export function createPushAlerts({ db, sendBatch, log = () => {}, now = () => Date.now() }) {
+export function createPushAlerts({ db, sendBatch, log = () => {}, now = () => Date.now(), tripStore = null }) {
     async function claim(kind, id, payload) {
         const existing = await db.getOutbox(kind, id);
         if (existing?.done) return { skip: 'already-sent' };
@@ -131,6 +131,13 @@ export function createPushAlerts({ db, sendBatch, log = () => {}, now = () => Da
         }
         if (typeof db.insertAlertLogs === 'function') {
             await db.insertAlertLogs(logRows(kind, refId, jobs, results)).catch(() => {});
+        }
+        if (kind === 'trip' && tripStore && typeof tripStore.recordAlertStats === 'function') {
+            const notifiedIds = (jobs || []).map((job) => job.driverId).filter(Boolean);
+            const fcmOkIds = (results || []).filter((row) => Number(row?.sent) > 0).map((row) => row.driverId).filter(Boolean);
+            await tripStore.recordAlertStats(refId, { notifiedIds, fcmOkIds }).catch((err) => {
+                log('recordAlertStats', refId, err?.message || err);
+            });
         }
     }
 

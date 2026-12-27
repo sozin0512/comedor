@@ -85,6 +85,34 @@ export function createTripStore(d1, opts = {}) {
             return rowTrip(row);
         },
 
+        /** Guarda a quién se avisó. No toca vistos, ofertas ni el estado. */
+        async recordAlertStats(id, { notifiedIds = [], fcmOkIds = [] } = {}) {
+            const union = (prev, add) => [...new Set([
+                ...(Array.isArray(prev) ? prev.map(String) : []),
+                ...add.map(String).filter(Boolean),
+            ])];
+            for (let attempt = 0; attempt < 3; attempt += 1) {
+                const prev = await this.get(id);
+                if (!prev || prev.status !== 'pending' || prev.driverId) return prev;
+                const alertNotifiedDriverIds = union(prev.alertNotifiedDriverIds, notifiedIds);
+                const alertFcmOkDriverIds = union(prev.alertFcmOkDriverIds, fcmOkIds);
+                const next = {
+                    ...prev,
+                    alertNotifiedDriverIds,
+                    eligibleDriverAlertCount: alertNotifiedDriverIds.length,
+                    alertFcmOkDriverIds,
+                    eligibleDriverAlertPushed: alertFcmOkDriverIds.length,
+                    updatedAt: Math.max(now(), (Number(prev.updatedAt) || 0) + 1),
+                };
+                try {
+                    return await save(prev, next);
+                } catch (err) {
+                    if (err?.status !== 409 || attempt === 2) throw err;
+                }
+            }
+            return this.get(id);
+        },
+
         async listStaffBoard() {
             const active = await d1.prepare(
                 `SELECT payload FROM trips
