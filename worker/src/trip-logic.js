@@ -3,6 +3,7 @@ import { priceWithinOfferRange, resolveDriverAcceptPrice } from '../../js/accept
 
 const CLIENT_CANCEL = ['pending', 'scheduled', 'accepted', 'in_progress'];
 const DRIVER_CANCEL = ['accepted', 'in_progress', 'scheduled'];
+const STAFF_CANCEL = ['pending', 'accepted', 'in_progress', 'scheduled', 'verifying'];
 const OPEN = ['pending', 'scheduled'];
 const ACTIVE = ['pending', 'scheduled', 'accepted', 'in_progress'];
 
@@ -126,24 +127,59 @@ export function acceptTrip(trip, actor, fields, otherActive, now) {
     return next;
 }
 
-export function cancelTrip(trip, actor, now) {
+function clearPendingOffers(trip) {
+    return {
+        ...trip,
+        offeredToDriverId: null,
+        offeredToDriverName: null,
+        candidateDriverIds: [],
+        offerSentAt: null,
+        offerDistanceKm: null,
+        offerToBusyDriver: false,
+        offerSearchTier: null,
+        driverBids: {},
+    };
+}
+
+function cancelReasonOf(extra) {
+    const reason = String(extra?.reason || '').trim().slice(0, 300);
+    return reason || null;
+}
+
+export function cancelTrip(trip, actor, now, extra = {}) {
     if (!trip) throw fail(404, 'not-found', 'El viaje no existe.');
     const isClient = trip.clientId === actor.uid;
-    const isDriver = trip.driverId === actor.uid;
-    const allowed = isClient ? CLIENT_CANCEL : (isDriver ? DRIVER_CANCEL : []);
+    const isDriver = !!trip.driverId && trip.driverId === actor.uid;
+    const isStaff = actor?.staff === true;
+    if (!isClient && !isDriver && !isStaff) {
+        throw fail(403, 'permission-denied', 'No participas en este viaje.');
+    }
+    const allowed = isStaff ? STAFF_CANCEL : (isClient ? CLIENT_CANCEL : DRIVER_CANCEL);
     if (!allowed.includes(trip.status)) {
         throw fail(403, 'permission-denied', 'Este viaje ya no se puede cancelar.');
     }
-    return {
-        ...trip,
+    const reason = cancelReasonOf(extra);
+    const next = {
+        ...clearPendingOffers(trip),
         status: 'cancelled',
         cancelledBy: actor.uid,
         cancelledFromStatus: trip.status,
         cancelledAt: now,
+        lastDriverId: trip.driverId || trip.lastDriverId || null,
+        lastDriverName: trip.driverName || trip.lastDriverName || null,
         driverFinishingOtherTrip: false,
         updatedAt: now,
         backend: 'd1',
     };
+    if (isStaff) {
+        next.cancelledByStaff = true;
+        next.cancelledByRole = actor.staffRole || actor.role || 'supervisor';
+        next.cancelledByEmail = actor.email || '';
+        next.cancelReason = reason;
+    } else if (reason) {
+        next.cancelReason = reason;
+    }
+    return next;
 }
 
 const DRIVER_STATUS = new Set(['accepted', 'in_progress', 'completed', 'cancelled', 'scheduled']);

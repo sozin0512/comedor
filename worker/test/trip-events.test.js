@@ -89,7 +89,10 @@ test('cancelado: avisa a la otra parte según quién canceló', () => {
     assert.equal(o[0].title, 'Tu conductor canceló el viaje');
     const byStaff = { ...acc, status: 'cancelled', cancelledBy: 'adm', cancelledByStaff: true, cancelReason: 'Prueba' };
     assert.deepEqual(types(planTripEventPushes('t', pushStateOf(acc), byStaff)), ['trip_cancelled>cli1', 'trip_cancelled>d1']);
-    // Cancelado mientras buscaba: sin aviso (igual que antes)
+    // Cancelado mientras buscaba: el pasajero sí recibe aviso si lo canceló staff
+    const staffSearch = planTripEventPushes('t', pushStateOf(base), { ...base, status: 'cancelled', cancelledBy: 'adm', cancelledByStaff: true });
+    assert.deepEqual(types(staffSearch), ['trip_cancelled>cli1']);
+    // Cancelado por el pasajero mientras buscaba: sin aviso (igual que antes)
     assert.equal(planTripEventPushes('t', pushStateOf(base), { ...base, status: 'cancelled', cancelledBy: 'cli1' }).length, 0);
 });
 

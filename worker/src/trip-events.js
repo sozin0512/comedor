@@ -305,25 +305,27 @@ export function planTripEventPushes(tripId, prev, t) {
         }
     }
 
-    // —— Cancelado con conductor asignado ——
+    // —— Cancelado ——
     const driverId = t.driverId || t.lastDriverId || '';
     const hadDriver = ACTIVE.includes(prev.s) || (prev.s === 'scheduled' && driverId);
-    if (cur.s === 'cancelled' && prev.s !== 'cancelled' && hadDriver) {
+    if (cur.s === 'cancelled' && prev.s !== 'cancelled') {
         const by = String(t.cancelledBy || '');
         const reason = String(t.cancelReason || '').slice(0, 120);
         const data = { type: 'trip_cancelled', tag: `trip-cancel-${tripId}` };
         if (t.cancelledByStaff) {
             push(t.clientId, 'Tu viaje fue cancelado',
                 reason ? `HonduRaite canceló tu viaje. Motivo: ${reason}` : 'HonduRaite canceló tu viaje.',
-                { ...data, openPassenger: 'true' });
-            push(driverId, 'Viaje cancelado por HonduRaite',
-                reason ? `Quedas libre. Motivo: ${reason}` : 'Quedas libre para otros viajes.', data);
-        } else if (driverId && by === String(driverId)) {
+                { ...data, openPassenger: 'true', openClient: 'true' });
+            if (driverId) {
+                push(driverId, 'Viaje cancelado por HonduRaite',
+                    reason ? `Quedas libre. Motivo: ${reason}` : 'Quedas libre para otros viajes.', data);
+            }
+        } else if (hadDriver && driverId && by === String(driverId)) {
             push(t.clientId,
                 isDeliv ? 'El repartidor canceló el envío' : 'Tu conductor canceló el viaje',
                 'Puedes pedir otro desde la app.',
                 { ...data, openPassenger: 'true', openClient: 'true' });
-        } else if (driverId) {
+        } else if (hadDriver && driverId) {
             push(driverId, 'El pasajero canceló el viaje', 'Quedas libre para otros viajes.', data);
         }
     }

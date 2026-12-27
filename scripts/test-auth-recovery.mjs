@@ -86,6 +86,6 @@ assert.match(app, /Spam \/ Correo no deseado|passwordResetSuccessMessage/);
 assert.match(app, /No se pudo verificar el teléfono|classifyPasswordResetError/);
 
 const version = JSON.parse(fs.readFileSync(new URL('../version.json', import.meta.url), 'utf8'));
-assert.equal(version.version, '2026.10.26.178');
+assert.equal(version.version, '2026.10.26.179');
 
 console.log('ok auth-recovery');

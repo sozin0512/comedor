@@ -306,9 +306,14 @@ export function createTripCloud({ config, getToken, fetchImpl, storage, WebSocke
             const data = await request('/v1/trips?bucket=mine', { method: 'GET' });
             return data.trips || [];
         },
-        cancel(id, trip) {
+        cancel(id, trip, extra) {
+            const body = { trip: plainTripValue(trip || {}) };
+            if (extra && typeof extra === 'object') {
+                if (extra.reason) body.reason = String(extra.reason);
+                if (extra.asStaff) body.asStaff = true;
+            }
             return request(`/v1/trips/${encodeURIComponent(id)}/cancel`, {
-                body: { trip: plainTripValue(trip || {}) },
+                body,
             }).then((data) => {
                 if (data.trip?.id) mark(data.trip.id);
                 return data.trip;

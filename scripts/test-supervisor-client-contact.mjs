@@ -51,6 +51,6 @@ const orders = fs.readFileSync(new URL('../js/ops-store-orders.js', import.meta.
 assert.match(orders, /supervisor-client-contact/);
 
 const version = JSON.parse(fs.readFileSync(new URL('../version.json', import.meta.url), 'utf8'));
-assert.equal(version.version, '2026.10.26.178');
+assert.equal(version.version, '2026.10.26.179');
 
 console.log('ok');

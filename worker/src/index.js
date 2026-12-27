@@ -202,6 +202,10 @@ export function createRuntime(env) {
             room: env.TRIP_ROOM,
             verifyIdToken: (token) => verifyFirebaseIdToken(token, { projectId: config.projectId }),
             staffOf: (actor) => resolveVerificationStaff(env.PUSH_DB, actor),
+            notifyTripEvent: async (tripId, caller) => {
+                events = events || createTripEventsRuntime(env);
+                return events.processTripEvent(tripId, caller);
+            },
             notifyStaff: async (tripId, trip) => {
                 const { config, getToken } = pushDeps(env);
                 const sendBatch = env.PUSH && typeof env.PUSH.sendJobs === 'function'

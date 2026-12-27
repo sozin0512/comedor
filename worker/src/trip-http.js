@@ -45,7 +45,7 @@ async function actorOf(request, verifyIdToken) {
     }
 }
 
-export function createTripHttp({ store, verifyIdToken, room, notifyUser, notifyStaff, notifyPriceBoost, staffOf }) {
+export function createTripHttp({ store, verifyIdToken, room, notifyUser, notifyStaff, notifyPriceBoost, notifyTripEvent, staffOf }) {
     return async function tripRequest(request, cors, path) {
         const route = matchTripRoute(path);
         if (!route) return json(cors, 404, { error: 'not-found', message: 'No existe.' });
@@ -139,7 +139,20 @@ export function createTripHttp({ store, verifyIdToken, room, notifyUser, notifyS
             }
             if (request.method === 'POST' && route.action === 'cancel') {
                 const body = await request.json().catch(() => ({}));
-                const trip = await store.cancel(route.id, actor, body.trip || null);
+                const staff = typeof staffOf === 'function' ? await staffOf(actor) : { staff: false };
+                const cancelActor = {
+                    ...actor,
+                    staff: staff?.staff === true,
+                    staffRole: staff?.role || (staff?.admin ? 'admin' : '') || actor.role || '',
+                };
+                const trip = await store.cancel(route.id, cancelActor, body.trip || null, {
+                    reason: body.reason || '',
+                });
+                if (typeof notifyTripEvent === 'function') {
+                    await notifyTripEvent(route.id, { uid: actor.uid, staff: cancelActor.staff }).catch((err) => {
+                        console.error('[trip-cancel]', route.id, err?.message || err);
+                    });
+                }
                 return json(cors, 200, { ok: true, trip });
             }
             if (request.method === 'POST' && route.action === 'view') {
