@@ -54,6 +54,7 @@ function d1Alerts(env) {
     return createPushAlerts({
         db: createD1PushDb(env.PUSH_DB),
         sendBatch,
+        tripStore: createTripStore(env.PUSH_DB, { room: env.TRIP_ROOM }),
         log: (...a) => console.log('[push]', ...a),
     });
 }

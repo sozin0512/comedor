@@ -173,7 +173,12 @@ function isSearching(t, now = Date.now()) {
 const isActiveRide = (t) => !t.trashedAtMs && (t.status === 'accepted' || t.status === 'in_progress');
 const notifiedIds = (t) => (Array.isArray(t.alertNotifiedDriverIds) ? t.alertNotifiedDriverIds : []);
 const notifiedCount = (t) => notifiedIds(t).length || Number(t.eligibleDriverAlertCount) || 0;
-const deliveredIds = (t) => keysOf(t.deliveredTo);
+const deliveredIds = (t) => [...new Set([
+    ...keysOf(t.deliveredTo),
+    ...(Array.isArray(t.alertFcmOkDriverIds) ? t.alertFcmOkDriverIds.map(String) : []),
+    ...keysOf(t.viewedBy),
+    ...keysOf(t.driverBids),
+])];
 const fcmOkCount = (t) => (Array.isArray(t.alertFcmOkDriverIds) ? t.alertFcmOkDriverIds.length : (Number(t.eligibleDriverAlertPushed) || 0));
 const viewerIds = (t) => keysOf(t.viewedBy);
 const bidIds = (t) => keysOf(t.driverBids);
@@ -528,17 +533,18 @@ function possibleCause(t) {
     }
     if (isCancelled(t)) {
         if (t.driverId) return { text: cancelledByPassenger(t) ? 'El pasajero canceló con conductor asignado.' : 'Se canceló con conductor asignado. Revise el chat.', level: 'warn' };
-        if (n === 0) return { text: 'No había conductores elegibles a quién avisar (fuera de zona o ninguno conectado).', level: 'bad' };
+        if (n === 0 && v === 0 && b === 0) return { text: 'No había conductores elegibles a quién avisar (fuera de zona o ninguno conectado).', level: 'bad' };
         if (v === 0 && d === 0) return { text: `Se avisó a ${n} conductores pero el aviso no les llegó o no lo abrieron. Revise «Salud de avisos».`, level: 'bad' };
         if (v === 0) return { text: `Al menos a ${d} les llegó el aviso, pero nadie abrió la solicitud.`, level: 'bad' };
         if (b === 0) return { text: `${v} conductor(es) lo vieron pero nadie ofertó. Posible precio bajo o distancia larga.`, level: 'warn' };
         return { text: `${b} oferta(s), pero el pasajero no aceptó ninguna.`, level: 'warn' };
     }
     if (isSearching(t)) {
+        if (b > 0) return { text: 'Hay ofertas esperando que el pasajero elija.', level: 'ok' };
+        if (v > 0) return { text: 'Lo vieron, nadie ofertó todavía.', level: 'warn' };
         if (n === 0) return { text: 'Aún no se avisó a ningún conductor elegible.', level: 'bad' };
         if (v === 0) return { text: 'Avisado, nadie lo ha abierto todavía.', level: 'warn' };
-        if (b === 0) return { text: 'Lo vieron, nadie ofertó todavía.', level: 'warn' };
-        return { text: 'Hay ofertas esperando que el pasajero elija.', level: 'ok' };
+        return { text: 'Lo vieron, nadie ofertó todavía.', level: 'warn' };
     }
     return { text: '', level: 'ok' };
 }
@@ -2452,4 +2458,4 @@ export function mountViajesPanelWithData(container, data = {}, opts = {}) {
     return { render, ST, UI };
 }
 
-export const __test = { renderRate, renderAvail, availRows, AVAIL_UI, setDeps: (d) => { DEPS = { ...DEPS, ...d }; }, liveCard, detailHtml, setPopTrash: (id) => { popTrashFor = id; }, computeKpis, computeOwing, computeHealth, reviewQueue, reviewKinds, tripCommission, deviceClass, svcKey, possibleCause, ST, UI, PUSH, renderPush, pushRows, pushNudgeTargets };
+export const __test = { renderRate, renderAvail, availRows, AVAIL_UI, setDeps: (d) => { DEPS = { ...DEPS, ...d }; }, liveCard, detailHtml, setPopTrash: (id) => { popTrashFor = id; }, computeKpis, computeOwing, computeHealth, reviewQueue, reviewKinds, tripCommission, deviceClass, svcKey, possibleCause, notifiedCount, deliveredIds, ST, UI, PUSH, renderPush, pushRows, pushNudgeTargets };
