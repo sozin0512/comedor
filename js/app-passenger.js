@@ -16,6 +16,7 @@ import { getRouteConditions, getAdjustedDurationMinutes, formatConditionsSummary
 import { getDeliverySlaText } from './trip-experience.js';
 
 import { formatLempiras } from './money-format.js';
+import { passengerBookingRouteState, shouldSkipPassengerBookingRouteCalc } from './route-flicker-guard.mjs';
 export function installPassengerRuntime() {
     if (window.__hrPassengerRuntime) return;
     window.__hrPassengerRuntime = true;
@@ -693,6 +694,7 @@ async function maybePromptExtraStopsBeforeCalc(origin, destination) {
 }
 
 window.calculateTripRoute = async (options = {}) => {
+    if (shouldSkipPassengerBookingRouteCalc(options, passengerBookingRouteState())) return;
     const silent = options.silent === true;
     const estimateOnly = options.estimateOnly === true && options.useRoutesApi !== true;
     const routeMode = estimateOnly ? 'estimate' : 'once';

@@ -157,10 +157,13 @@ class Polyline {
         };
     }
     setMap(map) {
+        const next = map || null;
+        if (next === this._map && next?._ml?.getLayer?.(this._id)) return;
         this._remove();
-        this._map = map || null;
+        this._map = next;
         this._draw();
     }
+    getMap() { return this._map; }
     set map(m) { this.setMap(m); }
     _remove() {
         const ml = this._map?._ml;
