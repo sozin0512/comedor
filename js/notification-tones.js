@@ -5,6 +5,18 @@
  * Admin configura en Personalización → aplica a todos (Firestore appSettings).
  */
 import { isCapacitorNative } from './capacitor-native.js';
+import {
+    canonicalToneEvent,
+    r2FallbackToneRecord,
+    resolveToneWithR2Fallback,
+} from './tone-r2-fallback.mjs';
+import {
+    formatClientOfferSpeech,
+    formatDriverBoostSpeech,
+    pickSpanishSpeechVoice,
+    speechIsMuted,
+    spokenAmountKey,
+} from './spoken-trip-amount.mjs';
 
 const PREFS_KEY = 'honduraite_notif_tone_map_v1';
 const CUSTOM_KEY = 'honduraite_custom_tones_v1';
@@ -49,6 +61,11 @@ export const TONE_EVENTS = [
         id: 'passenger_accepted',
         label: 'Pasajero · viaje aceptado',
         desc: 'Cuando un conductor acepta el viaje'
+    },
+    {
+        id: 'driver_bid_chosen',
+        label: 'Conductor · oferta elegida',
+        desc: 'El pasajero eligió tu oferta'
     },
     {
         id: 'passenger_arrived',
@@ -249,6 +266,8 @@ const BUILTIN_BY_ID = Object.fromEntries(TONE_CATALOG.map((t) => [t.id, t]));
 
 /** Tonos personalizados en memoria (archivos subidos) */
 let customTones = [];
+let remoteToneState = { loaded: false, toneMap: null };
+const spokenAmountSeen = new Set();
 
 const DEFAULT_MAP_WEB = {
     general: 'web_chime',
@@ -261,6 +280,7 @@ const DEFAULT_MAP_WEB = {
     passenger_waiting: 'wait_tick',
     passenger_accepted: 'accepted_fanfare',
     passenger_arrived: 'accepted_fanfare',
+    driver_bid_chosen: 'accepted_fanfare',
     staff_trip: 'staff_dispatch',
     freight: 'freight_horn',
     moto_offer: 'trip_offer_rise',
@@ -283,6 +303,7 @@ const DEFAULT_MAP_NATIVE = {
     passenger_waiting: 'wait_pulse',
     passenger_accepted: 'accepted_fanfare',
     passenger_arrived: 'accepted_fanfare',
+    driver_bid_chosen: 'accepted_fanfare',
     staff_trip: 'staff_dispatch',
     freight: 'freight_horn',
     moto_offer: 'native_siren',
@@ -598,6 +619,7 @@ function persistCustomTonesLocal() {
 /** Inicializa custom tones desde localStorage al arrancar */
 export function initCustomTonesFromCache() {
     customTones = loadCustomTonesLocal();
+    installR2FallbackTones();
 }
 
 export function getCustomTones() {
@@ -704,12 +726,17 @@ export function saveTonePrefs(prefs) {
  * @param {{ toneMap?: object, customTones?: array }} remote
  */
 export function applyRemoteToneConfig(remote = {}) {
+    remoteToneState = {
+        loaded: true,
+        toneMap: remote.toneMap && typeof remote.toneMap === 'object' ? remote.toneMap : (remoteToneState.toneMap || null),
+    };
     if (Array.isArray(remote.customTones)) {
         setCustomTones(remote.customTones);
     }
     if (remote.toneMap && typeof remote.toneMap === 'object') {
         saveTonePrefs(remote.toneMap);
     }
+    installR2FallbackTones();
     // No reproducir tonos al cargar config remota (en web sonaba "todo" al desbloquear).
     // Solo crear elementos <audio> muteados sin play; el warm real va en el primer gesto.
     try {
@@ -766,7 +793,29 @@ export function toneEventForTrip(trip = {}, { boost = false } = {}) {
     return 'driver_offer';
 }
 
+function installR2FallbackTones() {
+    const extras = [];
+    ['passenger_accepted', 'passenger_offer', 'passenger_arrived', 'passenger_counter', 'ride_demand', 'store_order_update', 'deposit', 'general', 'driver_bid_chosen']
+        .forEach((eventId) => {
+            const tone = r2FallbackToneRecord(eventId);
+            if (tone && !customTones.some((item) => item.id === tone.id)) extras.push(tone);
+        });
+    if (extras.length) customTones = customTones.concat(extras);
+}
+
 export function getEventToneId(eventId, platform = platformKey()) {
+    const canonical = canonicalToneEvent(eventId);
+    installR2FallbackTones();
+    const resolved = resolveToneWithR2Fallback(canonical, {
+        remoteLoaded: remoteToneState.loaded,
+        remoteToneMap: remoteToneState.toneMap,
+        platform,
+    });
+    if (resolved.source === 'remote' || resolved.source === 'r2') {
+        const tone = getToneById(resolved.toneId) || (resolved.url ? { id: resolved.toneId, url: resolved.url } : null);
+        if (tone && !(tone.url && brokenToneUrls.has(tone.url))) return resolved.toneId;
+    }
+    eventId = canonical;
     const prefs = loadTonePrefs();
     const map = prefs[platform] || defaultMapForPlatform(platform);
     if (SERVICE_TONE_FALLBACK.has(eventId)) {
@@ -1065,6 +1114,57 @@ export function playPassengerWaitingTone() {
 export function playPassengerAcceptedTone() {
     return playEventTone('passenger_accepted');
 }
+
+function appIsActive() {
+    try {
+        return typeof document === 'undefined' || document.visibilityState === 'visible';
+    } catch (_) {
+        return true;
+    }
+}
+
+export function speakTripAmount(text, { key = '', delayMs = 0 } = {}) {
+    const phrase = String(text || '').trim();
+    if (!phrase || !appIsActive() || speechIsMuted()) return false;
+    if (key) {
+        if (spokenAmountSeen.has(key)) return false;
+        spokenAmountSeen.add(key);
+    }
+    const run = () => {
+        try {
+            const synth = typeof window !== 'undefined' ? window.speechSynthesis : null;
+            if (!synth || typeof synth.speak !== 'function') return;
+            const utter = new SpeechSynthesisUtterance(phrase);
+            utter.lang = 'es-HN';
+            const voice = pickSpanishSpeechVoice(synth.getVoices?.() || []);
+            if (voice) utter.voice = voice;
+            synth.speak(utter);
+        } catch (_) {}
+    };
+    try {
+        if (delayMs > 0) setTimeout(run, delayMs);
+        else run();
+        return true;
+    } catch (_) {
+        return false;
+    }
+}
+
+export function speakClientOfferAmount({ name = '', amount, tripId = '' } = {}) {
+    const phrase = formatClientOfferSpeech({ name, amount });
+    return speakTripAmount(phrase, {
+        key: spokenAmountKey('passenger_offer', tripId, amount),
+        delayMs: 400,
+    });
+}
+
+export function speakDriverBoostAmount({ amount, tripId = '' } = {}) {
+    const phrase = formatDriverBoostSpeech({ amount });
+    return speakTripAmount(phrase, {
+        key: spokenAmountKey('trip_price_boost', tripId, amount),
+        delayMs: 400,
+    });
+}
 // playStoreOrderTone / playStoreOrderUpdateTone definidos junto a resolveToneEventFromPush
 
 /**
@@ -1134,8 +1234,9 @@ export function resolveToneEventFromPush(data = {}) {
     const type = String(data.type || '');
     const tag = String(data.tag || '');
     // Admin puede forzar evento de tono desde el payload
-    if (data.toneEvent && TONE_EVENTS.some((e) => e.id === data.toneEvent)) {
-        return String(data.toneEvent);
+    if (data.toneEvent) {
+        const forced = canonicalToneEvent(data.toneEvent);
+        if (TONE_EVENTS.some((e) => e.id === forced)) return forced;
     }
     if (type === 'chat' || data.openChat === 'true' || tag.startsWith('chat-')) return 'chat';
     if (type === 'freight_trip_alert' || tag.startsWith('freight-')) return 'freight';
@@ -1150,7 +1251,10 @@ export function resolveToneEventFromPush(data = {}) {
     if (type === 'passenger_counter' || tag.startsWith('passenger-counter-')) return 'passenger_counter';
     if (type === 'driver_bid' || tag.startsWith('driver-bid-')) return 'passenger_offer';
     if (type === 'staff_created_trip' || tag.startsWith('staff-created-')) return 'passenger_waiting';
-    if (type === 'trip_accepted' || tag.startsWith('trip-accepted-')) return 'passenger_accepted';
+    if (type === 'trip_accepted' || tag.startsWith('trip-accepted-')) {
+        if (data.openDriver === 'true' || data.openDriver === true) return 'driver_bid_chosen';
+        return 'passenger_accepted';
+    }
     if (type === 'trip_arrived' || tag.startsWith('trip-arrived-')) return 'passenger_arrived';
     if (type === 'store_order' || tag.startsWith('store-order-')) return 'store_order';
     if (type === 'store_order_update' || tag.startsWith('store-order-upd-')) return 'store_order_update';
@@ -1242,6 +1346,8 @@ export function installNotificationTonesApi() {
         upsertCustomTone,
         removeCustomTone,
         applyRemoteToneConfig,
+        speakClientOfferAmount,
+        speakDriverBoostAmount,
         isAllowedAudioFile,
         makeCustomToneId,
         getMaxCustomBytes,
@@ -1261,6 +1367,8 @@ export function installNotificationTonesApi() {
     window.playPassengerWaitingSound = () => playPassengerWaitingTone();
     window.playPassengerAcceptedSound = () => playPassengerAcceptedTone();
     window.playEventNotificationTone = (eventId) => playEventTone(eventId);
+    window.speakClientOfferAmount = speakClientOfferAmount;
+    window.speakDriverBoostAmount = speakDriverBoostAmount;
     window.startPassengerWaitingLoop = (opts) => startPassengerWaitingLoop(opts);
     window.stopPassengerWaitingLoop = () => stopPassengerWaitingLoop();
     window.stopNotificationToneLoop = () => stopLoopingTone();

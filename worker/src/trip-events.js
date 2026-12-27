@@ -185,7 +185,9 @@ export function planTripEventPushes(tripId, prev, t) {
                 {
                     type: 'driver_bid',
                     driverId: newest.driverId || '',
+                    driverName: name,
                     price: String(newest.price ?? ''),
+                    toneEvent: 'passenger_offer',
                     tag: `driver-bid-${tripId}-${newest.driverId || 'x'}`,
                     openPassenger: 'true',
                     openClient: 'true',

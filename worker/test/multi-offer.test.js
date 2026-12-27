@@ -88,6 +88,7 @@ test('elegir una oferta guarda PIN y avisa al ganador y a los demás', async () 
     const win = pushes.find((p) => p.uid === 'd1');
     assert.equal(win.data.openDriver, 'true');
     assert.equal(win.data.type, 'trip_accepted');
+    assert.equal(win.data.toneEvent, 'driver_bid_chosen');
     assert.equal(win.title, '🎉 ¡El cliente eligió tu oferta!');
     const other = pushes.find((p) => p.uid === 'd2');
     assert.equal(other.data.type, 'trip_taken_other');

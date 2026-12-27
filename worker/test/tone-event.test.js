@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { toneEventForTrip } from '../src/tone-event.js';
+import { toneEventForTrip, toneEventForWinningBid } from '../src/tone-event.js';
 import { pushDataFor } from '../src/trip-alerts.js';
 import { staffTripPush } from '../src/staff-trip-alert.js';
 
@@ -17,6 +17,7 @@ test('cada servicio manda su tono y el auto sigue en driver_offer', () => {
     assert.equal(toneEventForTrip({ serviceType: 'grua' }), 'tow_offer');
     assert.equal(toneEventForTrip({ serviceType: 'tow' }), 'tow_offer');
     assert.equal(toneEventForTrip({ serviceType: 'moto' }, { boost: true }), 'trip_price_boost');
+    assert.equal(toneEventForWinningBid(), 'driver_bid_chosen');
 });
 
 test('el push de oferta lleva el toneEvent del servicio', () => {

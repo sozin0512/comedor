@@ -7046,6 +7046,15 @@ if (document.readyState === 'loading') {
                     const tone = window.HonduTones?.toneEventForTrip?.(t) || 'driver_offer';
                     window.playEventNotificationTone?.(tone) || window.playDriverTripOfferSound?.();
                 } catch (_) {}
+                try {
+                    const boost = Number(t.priceBoostCount) || 0;
+                    if (boost > 0) {
+                        window.speakDriverBoostAmount?.({
+                            amount: Number(t.priceNum) || 0,
+                            tripId: t.id,
+                        });
+                    }
+                } catch (_) {}
             }
             try {
                 if (typeof window.triggerSuperTripVibration === 'function') {
@@ -36575,6 +36584,31 @@ function handleFirestoreError(e, fallbackMsg = 'Ocurrió un error. Intenta de nu
             const offers = getPassengerDriverOffers(data);
             const closest = offers[0] || null;
             const waitingForOffer = !data.offeredToDriverId && !data.driverId && offers.length === 0;
+            try {
+                const tripId = data.id || '';
+                window._spokenPassengerOffers = window._spokenPassengerOffers || {};
+                const seen = window._spokenPassengerOffers[tripId] || {};
+                const primed = !!window._spokenPassengerOffersPrimed?.[tripId];
+                offers.forEach((offer) => {
+                    const amount = Number(offer?.price);
+                    const driverId = offer?.driverId || '';
+                    const key = `${driverId}:${amount}`;
+                    if (!tripId || !driverId || !(amount > 0) || seen[key]) return;
+                    seen[key] = true;
+                    if (!primed) return;
+                    window.playEventNotificationTone?.('passenger_offer');
+                    window.speakClientOfferAmount?.({
+                        name: offer?.name || '',
+                        amount,
+                        tripId: `${tripId}:${driverId}`,
+                    });
+                });
+                if (tripId) {
+                    window._spokenPassengerOffers[tripId] = seen;
+                    window._spokenPassengerOffersPrimed = window._spokenPassengerOffersPrimed || {};
+                    window._spokenPassengerOffersPrimed[tripId] = true;
+                }
+            } catch (_) {}
 
             let statusLine = 'Buscando conductores';
             let subLine = 'Cuando un conductor acepte, te daremos tu PIN de seguridad';

@@ -17,3 +17,8 @@ export function toneEventForTrip(trip = {}, { boost = false } = {}) {
     if (svc === 'tow' || svc === 'grua' || svc === 'remolque') return 'tow_offer';
     return 'driver_offer';
 }
+
+/** El pasajero eligió la oferta de este conductor. */
+export function toneEventForWinningBid() {
+    return 'driver_bid_chosen';
+}
