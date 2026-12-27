@@ -12,7 +12,7 @@
  * «Vista anterior» sigue disponible con el enlace del encabezado.
  */
 
-import { customerContactModel } from './supervisor-client-contact.mjs?v=2026.10.26.177';
+import { customerContactModel } from './supervisor-client-contact.mjs?v=2026.10.26.178';
 
 const FS_URL = 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
 const FN_URL = 'https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js';

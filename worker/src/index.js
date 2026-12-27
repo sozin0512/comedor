@@ -22,6 +22,10 @@ import { createTripHttp } from './trip-http.js';
 import { TripRoom } from './trip-room.js';
 import { createVerificationStore } from './verification-store.js';
 import { createVerificationHttp } from './verification-http.js';
+import { createPhoneAuthStore } from './phone-auth-store.js';
+import { createFirebasePhoneLookup } from './phone-auth-firebase.js';
+import { createPhoneAuthHttp } from './phone-auth-http.js';
+import { AUTH_LOOKUP_SCOPES } from './google-auth.js';
 
 export { TripRoom };
 
@@ -249,6 +253,19 @@ export function createRuntime(env) {
             store: createVerificationStore(env.PUSH_DB),
             verifyIdToken: (token) => verifyFirebaseIdToken(token, { projectId: config.projectId }),
         }) : null,
+        phoneAuthRequest: createPhoneAuthHttp({
+            store: env.PUSH_DB ? createPhoneAuthStore(env.PUSH_DB) : null,
+            firebase: createFirebasePhoneLookup({
+                projectId: config.projectId,
+                appId: config.appId,
+                getToken: () => getScopedAccessToken(config.serviceAccountJson, AUTH_LOOKUP_SCOPES),
+                fs: createFirestoreRest({
+                    projectId: config.projectId,
+                    getToken: () => getScopedAccessToken(config.serviceAccountJson, AUTH_LOOKUP_SCOPES),
+                }),
+            }),
+            verifyIdToken: (token) => verifyFirebaseIdToken(token, { projectId: config.projectId }),
+        }),
         processTripEvent: async (tripId, caller) => {
             events = events || createTripEventsRuntime(env);
             alerts = alerts || createTripAlertRuntime(env);
