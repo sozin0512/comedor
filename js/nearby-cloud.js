@@ -21,6 +21,25 @@ export function createNearbyCloud({ config, getToken, fetchImpl } = {}) {
             }
             return data.drivers || [];
         },
+        async update(payload) {
+            const token = await getToken();
+            const fetcher = fetchImpl || fetch;
+            const res = await fetcher(`${base()}/v1/push/status`, {
+                method: 'POST',
+                headers: {
+                    Authorization: `Bearer ${token}`,
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify(payload || {}),
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                const err = new Error(data.message || 'No se pudo publicar la ubicación.');
+                err.status = res.status;
+                throw err;
+            }
+            return data;
+        },
     };
 }
 

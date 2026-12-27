@@ -228,9 +228,37 @@ export function createTripStore(d1, opts = {}) {
         },
 
         async patch(id, actor, fields) {
-            const prev = await this.get(id);
-            const next = applyTripPatch(prev, actor, fields, now());
-            return save(prev, next);
+            for (let attempt = 0; attempt < 3; attempt += 1) {
+                const prev = await this.get(id);
+                const next = applyTripPatch(prev, actor, fields, now());
+                next.updatedAt = Math.max(Number(next.updatedAt) || now(), (Number(prev?.updatedAt) || 0) + 1);
+                try {
+                    return await save(prev, next);
+                } catch (err) {
+                    if (err?.status !== 409 || attempt === 2) throw err;
+                }
+            }
+            return this.get(id);
+        },
+
+        /** Marca el último aviso push sin pasar por las reglas del parche del viaje. */
+        async saveWorkerPushState(id, workerPushState) {
+            for (let attempt = 0; attempt < 3; attempt += 1) {
+                const prev = await this.get(id);
+                if (!prev) return null;
+                const next = {
+                    ...prev,
+                    workerPushState,
+                    updatedAt: Math.max(now(), (Number(prev.updatedAt) || 0) + 1),
+                    backend: 'd1',
+                };
+                try {
+                    return await save(prev, next);
+                } catch (err) {
+                    if (err?.status !== 409 || attempt === 2) throw err;
+                }
+            }
+            return this.get(id);
         },
     };
 }

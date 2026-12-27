@@ -332,7 +332,7 @@ export function planTripEventPushes(tripId, prev, t) {
 /**
  * deps: { fs (firestore-rest), appId, sendBatch(jobs) → [{ driverId, sent, tokens }], log }
  */
-export function createTripEvents({ fs, appId, sendBatch, log = () => {} }) {
+export function createTripEvents({ fs, appId, sendBatch, log = () => {}, tripStore = null }) {
     const pub = `artifacts/${appId}/public/data`;
 
     async function tokensFor(uids) {
@@ -347,13 +347,32 @@ export function createTripEvents({ fs, appId, sendBatch, log = () => {} }) {
         return out;
     }
 
+    async function loadTripForEvent(tripId) {
+        if (tripStore && typeof tripStore.get === 'function') {
+            const d1 = await tripStore.get(tripId);
+            if (d1) return { source: 'd1', data: d1, updateTime: d1.updatedAt };
+        }
+        const snap = await fs.getDoc(`${pub}/trips/${tripId}`);
+        if (!snap) return null;
+        return { source: 'fs', data: snap.data, updateTime: snap.updateTime, path: `${pub}/trips/${tripId}` };
+    }
+
+    async function claimPushState(loaded, tripId, cur) {
+        if (loaded.source === 'd1') {
+            const latest = await tripStore.get(tripId);
+            if (!latest || Number(latest.updatedAt) !== Number(loaded.updateTime)) return false;
+            await tripStore.saveWorkerPushState(tripId, cur);
+            return true;
+        }
+        return fs.patchDoc(loaded.path, { workerPushState: cur }, { updateTime: loaded.updateTime });
+    }
+
     /** Revisa el viaje y avisa lo nuevo. `caller`: { uid, staff } de quien hizo el cambio. */
     async function processTripEvent(tripId, caller = {}) {
-        const path = `${pub}/trips/${tripId}`;
         for (let attempt = 0; attempt < MAX_TRIES; attempt += 1) {
-            const snap = await fs.getDoc(path);
-            if (!snap) return { skipped: 'not-found' };
-            const t = snap.data;
+            const loaded = await loadTripForEvent(tripId);
+            if (!loaded) return { skipped: 'not-found' };
+            const t = loaded.data;
             if (!caller.staff && !isTripParty(t, caller.uid)) return { skipped: 'not-party' };
             if (t.isDemandSimulation) return { skipped: 'simulation' };
             const prev = previousStateOf(t);
@@ -361,7 +380,7 @@ export function createTripEvents({ fs, appId, sendBatch, log = () => {} }) {
             const hasSaved = !!(t.workerPushState && typeof t.workerPushState === 'object');
             if (hasSaved && sameState(prev, cur)) return { skipped: 'no-change' };
             const pushes = planTripEventPushes(tripId, prev, t);
-            const claimed = await fs.patchDoc(path, { workerPushState: cur }, { updateTime: snap.updateTime });
+            const claimed = await claimPushState(loaded, tripId, cur);
             if (!claimed) continue;
             if (!pushes.length) return { tripId, pushed: 0 };
             const tokens = await tokensFor(pushes.map((p) => p.uid));

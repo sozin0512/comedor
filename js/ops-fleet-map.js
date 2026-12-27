@@ -7,6 +7,7 @@
  */
 import { collection, onSnapshot, query, where } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
 import { isDriverOnline, getZoneById, findNearestZone } from './zones.js?v=2026.10.26.59';
+import { supervisorPassengerHidesFleetDriver, realFleetDriverGps } from './fleet-fallback-gps.mjs?v=2026.10.26.174';
 
 const TRIP_TRACK_FRESH_MS = 900000; // 15 min — GPS reciente
 const FLEET_STATUS_STORAGE_KEY = 'hr_ops_fleet_status_filter';
@@ -751,9 +752,25 @@ function paintActiveTripFallbacks(visibleIds) {
     activeTripDrivers.forEach((meta, driverId) => {
         if (visibleIds.has(driverId)) return;
         const trip = meta.trip || {};
-        const lat = Number(trip.driverLat ?? trip.originLat);
-        const lng = Number(trip.driverLng ?? trip.originLng);
-        if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+        const passengerTrip = window.currentActiveTripData;
+        const hideAsPassenger = supervisorPassengerHidesFleetDriver(trip, driverId, {
+            uid: window.currentUser?.uid,
+            guestTripId: window._guestFollowTripId
+        }) || supervisorPassengerHidesFleetDriver(passengerTrip, driverId, {
+            uid: window.currentUser?.uid,
+            guestTripId: window._guestFollowTripId
+        });
+        if (hideAsPassenger) {
+            removeFleetMarker(driverId);
+            return;
+        }
+        const gps = realFleetDriverGps(trip, latestDriverDocs.get(driverId));
+        if (!gps) {
+            removeFleetMarker(driverId);
+            return;
+        }
+        const lat = gps.lat;
+        const lng = gps.lng;
 
         const user = (window.allUsersData || []).find((u) => u.uid === driverId) || {};
         const name = (user.name || trip.driverName || '').toString().trim();
@@ -769,9 +786,7 @@ function paintActiveTripFallbacks(visibleIds) {
         const phone = user.phone || trip.driverPhone || null;
         const phase = getFleetTripPhase(meta);
         const phaseStyle = getFleetPhaseStyle(phase, meta?.trip || meta);
-        const gpsNote = (trip.driverLat != null && trip.driverLng != null)
-            ? phaseStyle.label
-            : `${phaseStyle.label} (posición de recogida · sin GPS reciente)`;
+        const gpsNote = phaseStyle.label;
         const title = `${name} · EN VIAJE · ${gpsNote}`;
 
         upsertFleetMarker(
@@ -882,8 +897,13 @@ export function getFleetDriversDirectorySnapshot() {
         if (!name || name.toLowerCase() === 'conductor') return;
         const phone = u.phone || trip.driverPhone || (typeof window.getUserDisplayPhone === 'function' ? window.getUserDisplayPhone(u) : '') || '';
         const vtype = trip.driverVehicleType || u.vehicleType || 'auto';
-        const lat = Number(trip.driverLat ?? trip.originLat);
-        const lng = Number(trip.driverLng ?? trip.originLng);
+        if (supervisorPassengerHidesFleetDriver(trip, uid, {
+            uid: window.currentUser?.uid,
+            guestTripId: window._guestFollowTripId
+        })) return;
+        const gps = realFleetDriverGps(trip, latestDriverDocs.get(uid));
+        const lat = gps ? gps.lat : NaN;
+        const lng = gps ? gps.lng : NaN;
         const cityInfo = resolveFleetDriverCity({ lat, lng, serviceZoneId: trip.serviceZoneId }, u);
         byUid.set(uid, {
             uid,
