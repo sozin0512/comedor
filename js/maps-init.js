@@ -4,6 +4,15 @@
  * que el overlay se pinta bajo el reloj/batería. Inyectamos el inset nativo
  * ANTES de que Maps cree el shadow (este archivo carga antes del script de Maps).
  */
+(function bootGoogleCoordsResolver() {
+    if (window._hrGoogleCoordsBooted) return;
+    window._hrGoogleCoordsBooted = true;
+    const ver = window.__HR_BUILD_VERSION__ || '';
+    import('./google-coords-resolve.mjs?v=' + ver).then((mod) => {
+        mod.installGoogleCoordsResolver?.();
+    }).catch(() => {});
+})();
+
 (function installPlacesOverlaySafeTop() {
     if (window._hrPlacesOverlaySafeTopInstalled) return;
     window._hrPlacesOverlaySafeTopInstalled = true;
@@ -1690,54 +1699,82 @@ window.recoverGoogleMapAfterResume = function recoverGoogleMapAfterResume(reason
         window._geocodeCache = window._geocodeCache || new Map();
         window.geocodeAddressString = (address) => new Promise((resolve) => {
             const text = String(address || '').trim();
-            if (!text || !window.geocoder) return resolve(null);
+            if (!text) return resolve(null);
+            const finishGoogle = async () => {
+                try {
+                    if (typeof window.resolveGoogleLocationInput !== 'function') {
+                        const ver = window.__HR_BUILD_VERSION__ || '';
+                        const mod = await import('./google-coords-resolve.mjs?v=' + ver);
+                        mod.installGoogleCoordsResolver?.();
+                    }
+                    const resolved = await window.resolveGoogleLocationInput?.(text);
+                    if (resolved?.lat != null && resolved?.lng != null) {
+                        return {
+                            address: resolved.label || text,
+                            latLng: { lat: Number(resolved.lat), lng: Number(resolved.lng) },
+                        };
+                    }
+                } catch (_) {}
+                return null;
+            };
             const _zoneName = String(window.activeServiceZone?.name || '').trim();
             const cacheKey = `v2|${_zoneName.toLowerCase()}|${text.toLowerCase()}`;
             const hit = window._geocodeCache.get(cacheKey);
             if (hit && Date.now() - hit.ts < 30 * 60 * 1000) return resolve(hit.result);
+            const geocodeWithPhoton = () => {
+                if (!window.geocoder) return resolve(null);
+                const region = (typeof window.getGeocodeRegion === 'function'
+                    ? window.getGeocodeRegion()
+                    : 'HN') || 'HN';
 
-            const region = (typeof window.getGeocodeRegion === 'function'
-                ? window.getGeocodeRegion()
-                : 'HN') || 'HN';
-
-            const tryGeocode = (query) => new Promise((res) => {
-                window.geocoder.geocode({ address: query, region }, (results, status) => {
-                    if (status === 'OK' && results?.[0]?.geometry?.location) {
-                        const loc = results[0].geometry.location;
-                        res({
-                            address: results[0].formatted_address || query,
-                            latLng: {
-                                lat: typeof loc.lat === 'function' ? loc.lat() : loc.lat,
-                                lng: typeof loc.lng === 'function' ? loc.lng() : loc.lng,
-                            },
-                        });
-                    } else {
-                        res(null);
-                    }
+                const tryGeocode = (query) => new Promise((res) => {
+                    window.geocoder.geocode({ address: query, region }, (results, status) => {
+                        if (status === 'OK' && results?.[0]?.geometry?.location) {
+                            const loc = results[0].geometry.location;
+                            res({
+                                address: results[0].formatted_address || query,
+                                latLng: {
+                                    lat: typeof loc.lat === 'function' ? loc.lat() : loc.lat,
+                                    lng: typeof loc.lng === 'function' ? loc.lng() : loc.lng,
+                                },
+                            });
+                        } else {
+                            res(null);
+                        }
+                    });
                 });
-            });
 
-            (async () => {
-                let result = await tryGeocode(text);
-                if (result?.latLng) {
-                    window._geocodeCache.set(cacheKey, { result, ts: Date.now() });
-                    return resolve(result);
-                }
-
-                const us = typeof window.isUsMarket === 'function' && window.isUsMarket();
-                // Antes se forzaba ", Comayagua, Honduras" (ciudad histórica): enviaba destinos de
-                // Tegucigalpa u otras ciudades a Comayagua. Usar la ciudad activa del pasajero.
-                const lowerText = text.toLowerCase();
-                if (!us && _zoneName && !lowerText.includes(_zoneName.toLowerCase())) {
-                    result = await tryGeocode(`${text}, ${_zoneName}, Honduras`);
+                (async () => {
+                    let result = await tryGeocode(text);
                     if (result?.latLng) {
                         window._geocodeCache.set(cacheKey, { result, ts: Date.now() });
                         return resolve(result);
                     }
-                }
 
-                resolve({ address: text, latLng: null });
-            })();
+                    const us = typeof window.isUsMarket === 'function' && window.isUsMarket();
+                    // Antes se forzaba ", Comayagua, Honduras" (ciudad histórica): enviaba destinos de
+                    // Tegucigalpa u otras ciudades a Comayagua. Usar la ciudad activa del pasajero.
+                    const lowerText = text.toLowerCase();
+                    if (!us && _zoneName && !lowerText.includes(_zoneName.toLowerCase())) {
+                        result = await tryGeocode(`${text}, ${_zoneName}, Honduras`);
+                        if (result?.latLng) {
+                            window._geocodeCache.set(cacheKey, { result, ts: Date.now() });
+                            return resolve(result);
+                        }
+                    }
+
+                    resolve({ address: text, latLng: null });
+                })();
+            };
+
+            finishGoogle().then((googleHit) => {
+                if (googleHit?.latLng) {
+                    window._geocodeCache.set(cacheKey, { result: googleHit, ts: Date.now() });
+                    resolve(googleHit);
+                    return;
+                }
+                geocodeWithPhoton();
+            });
         });
 
   window.canUseAdvancedMapMarkers = () => {
@@ -3298,6 +3335,48 @@ window.recoverGoogleMapAfterResume = function recoverGoogleMapAfterResume(reason
 
             attachAutocompleteInputWatch(originEl);
             attachAutocompleteInputWatch(destEl);
+            const extraStopWatchEl = document.getElementById('extra-stop-autocomplete');
+
+            const bindGoogleCoordsCommit = (el) => {
+                if (!el || el._hrGoogleCoordsBound) return;
+                if (window.hrOsmActive) return;
+                el._hrGoogleCoordsBound = true;
+                const readInner = () => {
+                    const root = el.shadowRoot || el._hrShadow;
+                    return root?.querySelector('input')
+                        || root?.querySelector('[part="input"]')
+                        || el.querySelector('input');
+                };
+                const maybeCommit = () => {
+                    const input = readInner();
+                    const text = (input?.value || window.readAutocompleteText?.(el) || '').trim();
+                    if (!text) return;
+                    if (typeof window.looksLikeGoogleLocationInput === 'function'
+                        && !window.looksLikeGoogleLocationInput(text)) return;
+                    void window.commitGoogleLocationOnField?.(el, text);
+                };
+                const hook = () => {
+                    const input = readInner();
+                    if (!input || input.dataset.hrGoogleCoordsHooked === '1') return !!input;
+                    input.dataset.hrGoogleCoordsHooked = '1';
+                    input.addEventListener('paste', () => { setTimeout(maybeCommit, 0); });
+                    input.addEventListener('keydown', (ev) => {
+                        if (ev.key === 'Enter') maybeCommit();
+                    });
+                    input.addEventListener('blur', maybeCommit);
+                    return true;
+                };
+                if (!hook()) {
+                    const obs = new MutationObserver(() => {
+                        if (hook()) obs.disconnect();
+                    });
+                    obs.observe(el, { childList: true, subtree: true });
+                    if (el._hrShadow) obs.observe(el._hrShadow, { childList: true, subtree: true });
+                }
+            };
+            bindGoogleCoordsCommit(originEl);
+            bindGoogleCoordsCommit(destEl);
+            if (extraStopWatchEl) bindGoogleCoordsCommit(extraStopWatchEl);
 
             const attachAutocompleteStackFix = (el, wrapClass) => {
                 const wrap = el.closest?.(wrapClass) || el.parentElement;
