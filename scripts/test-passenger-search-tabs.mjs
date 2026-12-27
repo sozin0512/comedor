@@ -54,6 +54,6 @@ assert.match(html, /Ofertas/);
 assert.match(html, /Viendo/);
 
 const version = JSON.parse(fs.readFileSync(new URL('../version.json', import.meta.url), 'utf8'));
-assert.equal(version.version, '2026.10.26.171');
+assert.equal(version.version, '2026.10.26.173');
 
 console.log('ok');
