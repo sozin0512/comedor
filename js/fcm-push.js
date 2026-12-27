@@ -1071,6 +1071,22 @@ function routeForegroundPush(payload) {
     // / la notificación de sistema deben sonar igual.
     try { window.unlockNotificationTones?.(); } catch (_) {}
     const playedJsTone = playConfiguredToneFromPush(data);
+    try {
+        const appVisible = typeof document === 'undefined' || document.visibilityState === 'visible';
+        if (appVisible && type === 'driver_bid') {
+            window.speakClientOfferAmount?.({
+                name: data.driverName || '',
+                amount: data.price,
+                tripId: `${tripId || ''}:${data.driverId || ''}`,
+            });
+        } else if (appVisible && type === 'trip_price_boost') {
+            const rawPrice = String(data.price || '').replace(/[^\d.]/g, '');
+            window.speakDriverBoostAmount?.({
+                amount: rawPrice,
+                tripId: tripId || data.tripId || '',
+            });
+        }
+    } catch (_) {}
     const typeForSound = String(type || data.type || '');
     const tripLike = typeForSound === 'trip_offer'
         || typeForSound === 'push_test'
