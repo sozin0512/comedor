@@ -1,4 +1,5 @@
 import { canReadTrip } from './trip-logic.js';
+import { toneEventForWinningBid } from './tone-event.js';
 
 const RESERVED = new Set(['notify-new', 'notify-event']);
 
@@ -171,6 +172,8 @@ export function createTripHttp({ store, verifyIdToken, room, notifyUser, notifyS
                                 tripId: route.id,
                                 openPassenger: 'true',
                                 toneEvent: 'passenger_offer',
+                                price: String(price ?? ''),
+                                driverName: String(driverName || ''),
                                 tag: `trip-bid-${route.id}-${actor.uid}`,
                             },
                         }).catch(() => {});
@@ -195,7 +198,7 @@ export function createTripHttp({ store, verifyIdToken, room, notifyUser, notifyS
                                 type: 'trip_accepted',
                                 tripId: route.id,
                                 openDriver: 'true',
-                                toneEvent: 'passenger_accepted',
+                                toneEvent: toneEventForWinningBid(),
                                 tag: `trip-accepted-${route.id}-${trip.driverId}`,
                             },
                         }).catch(() => {});
