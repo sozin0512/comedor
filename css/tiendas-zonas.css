@@ -110,6 +110,10 @@
 .pd-colhead small{display:block;color:var(--tz-mut);font-size:10px}.pd-colhead div{flex:1}
 .pd-count{background:#fff;border-radius:8px;padding:1px 8px;font-weight:800;font-size:12px}
 .pd-card{position:relative;background:#fff;border-radius:12px;padding:10px;box-shadow:0 1px 4px rgba(15,23,42,.08);display:flex;flex-direction:column;gap:4px}
+.pd-wa{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:2px}
+.pd-wa span{font-size:12px;font-weight:700;color:#0f172a}
+.pd-wa .vj-wa-btn{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:5px 10px;border-radius:10px;background:#16A34A;color:#fff;font-size:12px;font-weight:800;text-decoration:none}
+.pd-wa-miss{font-size:11px;font-weight:700;color:#64748b}
 .pd-card.new{box-shadow:0 0 0 2px var(--tz-cyan)}.pd-card.stuck{box-shadow:0 0 0 2px #F87171;background:#FFF7F7}
 .pd-newtag{position:absolute;top:-8px;right:8px;background:var(--tz-cyan);color:var(--tz-navy);font-weight:800;font-size:10px;padding:1px 7px;border-radius:6px}
 .pd-stuck{background:#FEE2E2;color:#B91C1C;font-weight:700;font-size:11px;padding:5px 8px;border-radius:8px}
