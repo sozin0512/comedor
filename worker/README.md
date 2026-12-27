@@ -51,6 +51,8 @@ Crear la base, aplicar el esquema, desplegar y sembrar (solo cuando Firestore re
 
 `POST /v1/push/register` y `POST /v1/push/status` guardan el token y si el conductor está en línea. `POST /v1/trips/notify-new` y `POST /v1/orders/notify-new` reciben el viaje o el pedido en el cuerpo. El cron reintenta la bandeja de D1.
 
+`POST /v1/auth/resolve-phone` (público, con límite por IP y teléfono) traduce un teléfono hondureño al correo de la cuenta. Lee D1 (`auth_phone_index`, `verifications`) y, si falta, consulta Firestore/Auth con la cuenta de servicio. `POST /v1/auth/sync-phone` (con sesión) guarda el teléfono del perfil. Esquema: `schema/008_auth_phone_index.sql`. El Worker también crea esas tablas si faltan.
+
 El plan completo para salir de Firestore está en `docs/migracion-cloudflare.md`.
 
 ## Desplegar

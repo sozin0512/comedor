@@ -3,6 +3,7 @@ import { resolveAccess, actorFrom } from './staff.js';
 import { matchTripRoute } from './trip-http.js';
 import { matchVerificationRoute } from './verification-http.js';
 import { handleResolveMapLink } from './resolve-map-link.js';
+import { matchPhoneAuthRoute } from './phone-auth-http.js';
 
 const MAX_BODY = 32 * 1024;
 
@@ -141,6 +142,9 @@ export function createHandler(deps) {
         }
         if (deps.verificationRequest && matchVerificationRoute(path)) {
             return deps.verificationRequest(request, cors, path);
+        }
+        if (deps.phoneAuthRequest && matchPhoneAuthRoute(path)) {
+            return deps.phoneAuthRequest(request, cors, path);
         }
         if (request.method !== 'POST') return json(cors, 404, { error: 'not-found', message: 'No existe.' });
 

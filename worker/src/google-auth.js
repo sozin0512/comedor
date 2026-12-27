@@ -10,6 +10,12 @@ export const PUSH_SCOPES = [
     'https://www.googleapis.com/auth/firebase.messaging',
 ].join(' ');
 
+/** Firestore + Identity Toolkit: índice de teléfonos y búsqueda por número en Auth. */
+export const AUTH_LOOKUP_SCOPES = [
+    'https://www.googleapis.com/auth/datastore',
+    'https://www.googleapis.com/auth/identitytoolkit',
+].join(' ');
+
 const cache = new Map();
 let keyCache = { email: '', key: null };
 
