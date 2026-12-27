@@ -9,7 +9,11 @@ async function loadEsm(rel) {
     const src = fs.readFileSync(new URL(rel, import.meta.url), 'utf8');
     return import(`data:text/javascript;charset=utf-8,${encodeURIComponent(src)}`);
 }
-const { resolveDriverAcceptPrice } = await loadEsm('../js/accept-price.mjs');
+const { resolveDriverAcceptPrice, offerOutOfRangeMessage } = await loadEsm('../js/accept-price.mjs');
+
+assert.equal(offerOutOfRangeMessage(160, 500), 'El precio debe estar entre L. 112 y L. 400.');
+assert.equal(offerOutOfRangeMessage(160, 100), 'El precio debe estar entre L. 112 y L. 400.');
+assert.equal(offerOutOfRangeMessage(160, 160), '');
 
 const now = 10_000;
 const trip = {
@@ -54,6 +58,8 @@ assert.equal(resolveDriverAcceptPrice(noBid, 'libre', now).source, 'published');
 
 const app = fs.readFileSync(new URL('../js/app.js', import.meta.url), 'utf8');
 assert.match(app, /resolveDriverAcceptPrice\(t, currentUser\.uid\)/);
+assert.match(app, /offerOutOfRangeMessage/);
+assert.match(app, /finishPassengerCounterUi/);
 assert.doesNotMatch(app, /priceNum = parseFloat\(t\.negotiatedPrice\)/);
 assert.equal((app.match(/driverAcceptQuote\(t/g) || []).length, 3);
 assert.doesNotMatch(app, /acceptPriceNum = hasPassengerCounter/);

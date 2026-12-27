@@ -54,12 +54,35 @@ export function resolveDriverAcceptPrice(trip, driverId, now = Date.now()) {
     return { priceNum: published, source: 'published' };
 }
 
-export function priceWithinOfferRange(suggested, price) {
+export function offerPriceBounds(suggested) {
     const s = Number(suggested);
-    const p = Number(price);
-    if (!Number.isFinite(p) || p <= 0) return false;
-    if (!Number.isFinite(s) || s <= 0) return true;
+    if (!Number.isFinite(s) || s <= 0) return null;
     const min = Math.max(1, Math.round(s * OFFER_MIN_RATIO));
     const max = Math.max(min, Math.round(s * OFFER_MAX_RATIO));
-    return p >= min && p <= max;
+    return { min, max };
+}
+
+export function priceWithinOfferRange(suggested, price) {
+    const p = Number(price);
+    if (!Number.isFinite(p) || p <= 0) return false;
+    const bounds = offerPriceBounds(suggested);
+    if (!bounds) return true;
+    return p >= bounds.min && p <= bounds.max;
+}
+
+/** Mensaje en lempiras si el precio sale del 70%–250% del sugerido. */
+export function offerOutOfRangeMessage(suggested, price) {
+    const p = Math.round(Number(price));
+    if (!Number.isFinite(p) || p <= 0) return 'Precio inválido.';
+    const bounds = offerPriceBounds(suggested);
+    if (!bounds) return '';
+    if (p < bounds.min || p > bounds.max) {
+        return `El precio debe estar entre L. ${bounds.min} y L. ${bounds.max}.`;
+    }
+    return '';
+}
+
+export function tripSuggestedFare(trip) {
+    const s = Number(trip?.suggestedPriceNum || trip?.originalPriceNum || trip?.priceNum);
+    return Number.isFinite(s) && s > 0 ? s : 0;
 }
