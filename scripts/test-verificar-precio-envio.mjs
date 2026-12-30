@@ -28,7 +28,7 @@ const appTrip = (lat, lng, vehicle, q, collect = 0) => {
 };
 const rate = DZ.deliveryRateFrom(null);
 
-ok('tarifa por defecto del servidor = js/service-types.js delivery', rate.base === 15 && rate.perKm === 17);
+ok('tarifa por defecto del servidor = js/service-types.js delivery', rate.base === 0 && rate.perKm === 10);
 ok('la app crea en «verifying»', appTrip(14.4705, -87.6455, 'moto', quote(14.4705, -87.6455, 'moto')).status === 'verifying');
 
 // 1) precio correcto pasa (zona)

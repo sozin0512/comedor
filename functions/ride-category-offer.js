@@ -6,11 +6,11 @@
 const CAR_TYPES = new Set(['auto', 'vip', 'taxi_vip']);
 const IDS = ['moto', 'economico', 'confort', 'familiar', 'vip'];
 const DEFAULTS = {
-    moto: { base: 20, perKm: 18 },
-    economico: { base: 37, perKm: 22 },
-    confort: { base: 37, perKm: 22 },
-    familiar: { base: 37, perKm: 22 },
-    vip: { base: 37, perKm: 22 }
+    moto: { base: 0, perKm: 9.41 },
+    economico: { base: 0, perKm: 15.97 },
+    confort: { base: 0, perKm: 15.97 },
+    familiar: { base: 0, perKm: 15.97 },
+    vip: { base: 0, perKm: 15.97 }
 };
 
 function normalizeCutoffs(raw) {

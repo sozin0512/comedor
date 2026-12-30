@@ -156,7 +156,7 @@ function quoteDelivery({ zones, storeFees, lat, lng, cityId, outsideBehavior, ve
 
 // ───────────── Envío directo de tienda («Pedir envío»): verificación del precio ─────────────
 /** Tarifa Envío por defecto (igual que js/service-types.js delivery). El admin la cambia en appSettings/main.fixedFares.serviceRates.delivery. */
-const DEFAULT_DELIVERY_RATE = { base: 15, perKm: 17 };
+const DEFAULT_DELIVERY_RATE = { base: 0, perKm: 10 };
 const MERCHANT_DIRECT_MIN_KM = 0.5;
 function haversineKmPts(aLat, aLng, bLat, bLng) {
     const R = 6371; const r = (d) => (d * Math.PI) / 180;

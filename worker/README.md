@@ -53,6 +53,8 @@ Crear la base, aplicar el esquema, desplegar y sembrar (solo cuando Firestore re
 
 `POST /v1/auth/resolve-phone` (público, con límite por IP y teléfono) traduce un teléfono hondureño al correo de la cuenta. Lee D1 (`auth_phone_index`, `verifications`) y, si falta, consulta Firestore/Auth con la cuenta de servicio. `POST /v1/auth/sync-phone` (con sesión) guarda el teléfono del perfil. Esquema: `schema/008_auth_phone_index.sql`. El Worker también crea esas tablas si faltan.
 
+`GET /v1/settings/fixed-fares` (público, caché 30 s) devuelve las tarifas de pasajeros guardadas en D1. Si la tabla está vacía, siembra la configuración vigente y la sirve, sin leer Firestore. `POST /v1/settings/fixed-fares` solo lo acepta el admin (el panel no deja al supervisor guardar tarifas). Esquema: `schema/009_fixed_fares.sql`. El Worker también crea `fixed_fares` si falta.
+
 El plan completo para salir de Firestore está en `docs/migracion-cloudflare.md`.
 
 ## Desplegar

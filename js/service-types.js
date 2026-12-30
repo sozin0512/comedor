@@ -28,8 +28,8 @@ export const SERVICE_TYPE_META = {
         shortLabel: 'Taxi VIP (automóvil)',
         icon: 'fa-car',
         color: 'blue',
-        base: 37,
-        perKm: 22,
+        base: 0,
+        perKm: 15.97,
         driverVehicleType: 'auto',
         originPlaceholder: 'Origen',
         destPlaceholder: 'Destino final',
@@ -43,8 +43,8 @@ export const SERVICE_TYPE_META = {
         shortLabel: 'Taxi con número oficial',
         icon: 'fa-taxi',
         color: 'yellow',
-        base: 30,
-        perKm: 20,
+        base: 0,
+        perKm: 7,
         driverVehicleType: 'taxi',
         originPlaceholder: 'Origen',
         destPlaceholder: 'Destino final',
@@ -58,8 +58,8 @@ export const SERVICE_TYPE_META = {
         shortLabel: 'Viaje en moto',
         icon: 'fa-motorcycle',
         color: 'violet',
-        base: 20,
-        perKm: 18,
+        base: 0,
+        perKm: 9.41,
         driverVehicleType: 'moto',
         originPlaceholder: 'Origen (recogida)',
         destPlaceholder: 'Destino final',
@@ -73,8 +73,8 @@ export const SERVICE_TYPE_META = {
         shortLabel: 'Entrega o comida en moto',
         icon: 'fa-utensils',
         color: 'amber',
-        base: 15,
-        perKm: 17,
+        base: 0,
+        perKm: 10,
         driverVehicleType: 'moto',
         originPlaceholder: 'Restaurante o punto de recogida',
         destPlaceholder: 'Dirección de entrega',
@@ -200,7 +200,7 @@ export function getDefaultServiceRates() {
         const m = SERVICE_TYPE_META[id];
         if (m) out[id] = { base: m.base, perKm: m.perKm };
     });
-    const car = out.auto || { base: 37, perKm: 22 };
+    const car = out.auto || { base: 0, perKm: 15.97 };
     ['economico', 'confort', 'familiar', 'vip'].forEach((id) => {
         out[id] = { base: car.base, perKm: car.perKm };
     });

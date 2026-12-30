@@ -63,7 +63,7 @@ eq('vip en gris', flags.vip, false);
 eq('moto disponible', flags.moto, true);
 eq('sin datos del mapa no se apaga nada', categoryAvailability([], null, { known: false }).vip, true);
 
-eq('tarifa de fábrica 5 km', quoteCategoryFare(null, 'confort', 5), 37 + 22 * 5);
+eq('tarifa de fábrica 5 km', quoteCategoryFare(null, 'confort', 5), 79.85);
 eq('sin fila propia usa Taxi VIP', quoteCategoryFare({ auto: { base: 0, perKm: 19 } }, 'economico', 6.6357142857), 126.08);
 eq('confort sin fila tampoco pasa a Taxi VIP', quoteCategoryFare({ auto: { base: 0, perKm: 19 } }, 'confort', 6.6357142857), 126.08);
 eq('servidor: económico sin fila = Taxi VIP', server.quoteCategoryFare({ auto: { base: 0, perKm: 19 } }, 'economico', 6.6357142857), 126.08);
@@ -75,13 +75,13 @@ eq('servidor: taxi tradicional no', server.driverQualifiesForCategory(taxi, 'eco
 eq('servidor: familiar', server.driverQualifiesForCategory(familiar, 'familiar'), true);
 eq('la corona se muestra como Premium', rideCategoryLabel('vip'), 'Premium');
 eq('económico no lleva recargo', applyCategoryUplift(383.97, 'economico'), 383.97);
-eq('taxi vip +10', applyCategoryUplift(383.97, 'taxi_vip'), 422.37);
+eq('taxi vip +14.98', applyCategoryUplift(383.97, 'taxi_vip'), 441.49);
 eq('confort +20', applyCategoryUplift(383.97, 'confort'), 460.76);
 eq('familiar +30', applyCategoryUplift(383.97, 'familiar'), 499.16);
 eq('premium +50', applyCategoryUplift(383.97, 'vip'), 575.96);
 eq('moto no es recargo', categoryUpliftKey({ pick: 'moto', rideCategory: 'moto' }), null);
 eq('el admin cambia el porcentaje', applyCategoryUplift(100, 'confort', { confort: 15 }), 115);
-eq('sin guardar usa 10/20/30/50', resolveCategoryUplifts(null), { taxi_vip: 10, confort: 20, familiar: 30, vip: 50 });
+eq('sin guardar usa 14.98/20/30/50', resolveCategoryUplifts(null), { taxi_vip: 14.98, confort: 20, familiar: 30, vip: 50 });
 const flagsCiudad = registeredCardFlags({ moto: 2, car: 4, confort: 1, familiar: 0, vip: 0 });
 eq('sin familiar registrado', flagsCiudad.familiar, false);
 eq('sin premium registrado', flagsCiudad.vip, false);

@@ -2,7 +2,7 @@
  * Tarifas fijas y viaje mínimo — configurables desde admin (appSettings.fixedFares).
  *
  * Admin puede:
- * - Definir viaje mínimo (ej. L. 65)
+ * - Definir viaje mínimo (ej. L. 33.63)
  * - Marcar puntos caros (lat/lng + radio + precio + activar/desactivar)
  * - Definir rutas fijas entre dos puntos (ej. Golf ↔ Aeropuerto)
  */
@@ -17,9 +17,9 @@ import { formatLempiras } from './money-format.js';
 import { resolveCategoryUplifts } from './ride-category-offer.js?v=2026.10.26.159';
 const HN_TZ = 'America/Tegucigalpa';
 
-/** Defaults de fábrica (Comayagua). El admin puede cambiarlos y se guardan en Firestore. */
+/** Defaults vigentes (Comayagua). El admin puede cambiarlos; la fuente es el Worker/D1. */
 export const DEFAULT_FIXED_FARES_CONFIG = {
-    minFare: 65,
+    minFare: 33.63,
     minFareEnabled: true,
     /** v.106 · El viaje mínimo NO aplica a moto salvo que el admin lo active. */
     minFareMoto: false,
@@ -31,18 +31,21 @@ export const DEFAULT_FIXED_FARES_CONFIG = {
     /** Día = precio base configurado. Noche = base × (1 + nightPercent/100). */
     dayHourStart: 5,
     dayHourEnd: 18,
-    nightSurchargeEnabled: true,
+    nightSurchargeEnabled: false,
     nightPercent: 25,
+    categoryUplifts: {
+        taxi_vip: 14.98,
+    },
     /** Base + L./km editables (auto, taxi, moto, delivery). */
     serviceRates: {
-        auto: { base: 37, perKm: 22 },
-        taxi: { base: 30, perKm: 20 },
-        moto: { base: 20, perKm: 18 },
-        delivery: { base: 15, perKm: 17 },
-        economico: { base: 37, perKm: 22 },
-        confort: { base: 37, perKm: 22 },
-        familiar: { base: 37, perKm: 22 },
-        vip: { base: 37, perKm: 22 },
+        auto: { base: 0, perKm: 15.97 },
+        taxi: { base: 0, perKm: 7 },
+        moto: { base: 0, perKm: 9.41 },
+        delivery: { base: 0, perKm: 10 },
+        economico: { base: 0, perKm: 15.97 },
+        confort: { base: 0, perKm: 15.97 },
+        familiar: { base: 0, perKm: 15.97 },
+        vip: { base: 0, perKm: 15.97 },
     },
     places: [
         {
@@ -88,7 +91,7 @@ export const DEFAULT_FIXED_FARES_CONFIG = {
             id: 'cipreses',
             name: 'Laberinto de Cipreses',
             lat: 14.2985,
-            lng: -87.4520,
+            lng: -87.452,
             radiusKm: 4.5,
             enabled: true,
             fixedPrice: 500,
@@ -99,7 +102,7 @@ export const DEFAULT_FIXED_FARES_CONFIG = {
         {
             id: 'siguatepeque',
             name: 'Siguatepeque',
-            lat: 14.6000,
+            lat: 14.6,
             lng: -87.8333,
             radiusKm: 8,
             enabled: true,
@@ -123,8 +126,8 @@ export const DEFAULT_FIXED_FARES_CONFIG = {
         {
             id: 'villa',
             name: 'La Villa (Villa de San Antonio)',
-            lat: 14.3160,
-            lng: -87.5830,
+            lat: 14.316,
+            lng: -87.583,
             radiusKm: 6.5,
             enabled: true,
             fixedPrice: 400,
@@ -351,7 +354,7 @@ export function getComayaguaMinFare() {
     return runtimeConfig.minFareEnabled ? runtimeConfig.minFare : 0;
 }
 
-export const COMAYAGUA_MIN_FARE = 65; // default legacy export
+export const COMAYAGUA_MIN_FARE = 33.63; // default legacy export
 
 function normText(s) {
     return String(s || '')
@@ -731,3 +734,6 @@ export function makePlaceId(name) {
 export function makeRouteId(a, b) {
     return `${slugId(a)}_${slugId(b)}_${Date.now().toString(36).slice(-3)}`;
 }
+
+// Aplica tarifas vigentes al arrancar, antes de que llegue Worker o Firestore.
+setFixedFaresConfig(DEFAULT_FIXED_FARES_CONFIG);

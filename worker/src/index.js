@@ -25,6 +25,8 @@ import { createVerificationHttp } from './verification-http.js';
 import { createPhoneAuthStore } from './phone-auth-store.js';
 import { createFirebasePhoneLookup } from './phone-auth-firebase.js';
 import { createPhoneAuthHttp } from './phone-auth-http.js';
+import { createFixedFaresStore } from './fixed-fares-store.js';
+import { createFixedFaresHttp } from './fixed-fares-http.js';
 import { AUTH_LOOKUP_SCOPES } from './google-auth.js';
 
 export { TripRoom };
@@ -255,6 +257,11 @@ export function createRuntime(env) {
         verificationRequest: env.PUSH_DB ? createVerificationHttp({
             db: env.PUSH_DB,
             store: createVerificationStore(env.PUSH_DB),
+            verifyIdToken: (token) => verifyFirebaseIdToken(token, { projectId: config.projectId }),
+        }) : null,
+        settingsRequest: env.PUSH_DB ? createFixedFaresHttp({
+            db: env.PUSH_DB,
+            store: createFixedFaresStore(env.PUSH_DB),
             verifyIdToken: (token) => verifyFirebaseIdToken(token, { projectId: config.projectId }),
         }) : null,
         phoneAuthRequest: createPhoneAuthHttp({

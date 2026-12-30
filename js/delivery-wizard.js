@@ -10,7 +10,7 @@ import {
     googleLocationSuggestion,
     looksLikeGoogleLocationInput,
     resolveGoogleLocationInput,
-} from './google-coords-resolve.mjs?v=2026.10.26.179';
+} from './google-coords-resolve.mjs?v=2026.10.26.180';
 
 /** Negocio con nombre propio. Documentos y «otro» usan solo el origen. */
 export const DELIVERY_PLACE_CATEGORIES = ['comida', 'pulperia', 'farmacia'];

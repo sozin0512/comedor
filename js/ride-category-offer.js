@@ -20,12 +20,12 @@ export const RIDE_CARD_IDS = ['moto', 'economico', 'taxi_vip', 'confort', 'famil
 
 /**
  * Recargo sobre el precio final de Económico (mínimo, ruta fija y noche ya incluidos).
- * Taxi VIP +10, Confort +20, Familiar +30, Premium (vip) +50. El admin puede cambiarlos.
+ * Taxi VIP +14.98, Confort +20, Familiar +30, Premium (vip) +50. El admin puede cambiarlos.
  */
 export const CATEGORY_UPLIFT_IDS = ['taxi_vip', 'confort', 'familiar', 'vip'];
 
 export const CATEGORY_UPLIFT_DEFAULTS = {
-    taxi_vip: 10,
+    taxi_vip: 14.98,
     confort: 20,
     familiar: 30,
     vip: 50
@@ -64,11 +64,11 @@ export function applyCategoryUplift(fare, key, saved) {
 
 /** Igual a la tarifa actual de Taxi VIP / Moto, hasta que el admin las cambie. */
 export const RIDE_CATEGORY_RATE_DEFAULTS = {
-    moto: { base: 20, perKm: 18 },
-    economico: { base: 37, perKm: 22 },
-    confort: { base: 37, perKm: 22 },
-    familiar: { base: 37, perKm: 22 },
-    vip: { base: 37, perKm: 22 }
+    moto: { base: 0, perKm: 9.41 },
+    economico: { base: 0, perKm: 15.97 },
+    confort: { base: 0, perKm: 15.97 },
+    familiar: { base: 0, perKm: 15.97 },
+    vip: { base: 0, perKm: 15.97 }
 };
 
 /** Quién toma Taxi VIP. El taxi tradicional (placa T-) no entra: sigue en el botón Taxi. */
