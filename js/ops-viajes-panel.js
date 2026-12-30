@@ -12,13 +12,13 @@
  * «Vista anterior» sigue disponible con el enlace del encabezado.
  */
 
-import { customerContactModel } from './supervisor-client-contact.mjs?v=2026.10.26.179';
+import { customerContactModel } from './supervisor-client-contact.mjs?v=2026.10.26.180';
 import {
     cancelStaffTripPreferCloud,
     markStaffCancelledTrip,
     staffCancelErrorMessage,
     STAFF_CANCELLABLE_STATUSES,
-} from './staff-cancel-trip.mjs?v=2026.10.26.179';
+} from './staff-cancel-trip.mjs?v=2026.10.26.180';
 
 const FS_URL = 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
 const FN_URL = 'https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js';

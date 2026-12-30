@@ -15,7 +15,7 @@ import {
     classifyPasswordResetError,
     resetRateLimitedMessage,
     suggestEmailCorrection,
-} from './auth-recovery.mjs?v=2026.10.26.179';
+} from './auth-recovery.mjs?v=2026.10.26.180';
 
 export { isEmailLike, suggestEmailCorrection };
 
