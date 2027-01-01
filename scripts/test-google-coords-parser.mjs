@@ -79,7 +79,7 @@ assert.equal(parser.extractGoogleMapsShareUrl('https://goo.gl/maps/xyz'), 'https
 assert.equal(parser.parseGoogleCoords('https://maps.app.goo.gl/abc123'), null);
 
 const version = JSON.parse(fs.readFileSync(new URL('../version.json', import.meta.url), 'utf8'));
-assert.equal(version.version, '2026.10.26.180');
+assert.equal(version.version, '2026.10.26.181');
 
 const shim = fs.readFileSync(new URL('../js/osm-google-shim.js', import.meta.url), 'utf8');
 assert.match(shim, /resolveGoogleLocationInput/);

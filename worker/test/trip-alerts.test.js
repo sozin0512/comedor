@@ -59,7 +59,18 @@ test('texto y mensaje FCM iguales al servidor viejo', () => {
     const msg = buildPushMessage({ title: copy.titleCity, body: copy.body, data: { type: 'trip_offer', tripId: 't1', openDriver: 'true' } });
     assert.equal(msg.android.priority, 'HIGH');
     assert.equal(msg.android.ttl, '3600s');
-    assert.equal(msg.android.collapse_key, 'trip-t1');
+    assert.equal(msg.android.collapse_key, 'trip-t1-new');
+    assert.equal(msg.apns.headers['apns-collapse-id'], 'trip-t1-new');
+    const boostMsg = buildPushMessage({
+        title: '🔥 Cliente subió el precio',
+        body: 'L. 100 → L. 120',
+        data: { type: 'trip_price_boost', tripId: 't1', openDriver: 'true', tag: 'trip-boost-t1-1', toneEvent: 'trip_price_boost' },
+    });
+    assert.equal(boostMsg.android.collapse_key, 'trip-t1-boost');
+    assert.equal(boostMsg.webpush.notification.tag, 'trip-boost-t1-1');
+    assert.notEqual(boostMsg.android.collapse_key, msg.android.collapse_key);
+    assert.equal(boostMsg.data.toneEvent, 'trip_price_boost');
+    assert.equal(boostMsg.data.channelId, msg.data.channelId);
     assert.equal(msg.webpush.fcm_options.link, 'https://honduraite.com/#driver');
     assert.equal(msg.data.type, 'trip_offer');
     assert.equal(msg.data.wake, '1');

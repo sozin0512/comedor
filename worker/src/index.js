@@ -321,5 +321,19 @@ export default {
         }).catch((err) => {
             console.error('[push] sweep', err?.stack || err?.message || err);
         }));
+        const { config, getToken } = pushDeps(env);
+        const sendBatch = env.PUSH && typeof env.PUSH.sendJobs === 'function'
+            ? (jobs) => env.PUSH.sendJobs(jobs)
+            : (jobs) => sendJobs({ projectId: config.projectId, getToken }, jobs);
+        const staffAlerts = createStaffTripAlerts({
+            db: createD1PushDb(env.PUSH_DB),
+            sendBatch,
+            log: (...a) => console.log('[staff-trip]', ...a),
+        });
+        ctx.waitUntil(staffAlerts.sweep().then((r) => {
+            if (r.length) console.log('[staff-trip] sweep', JSON.stringify(r));
+        }).catch((err) => {
+            console.error('[staff-trip] sweep', err?.stack || err?.message || err);
+        }));
     },
 };

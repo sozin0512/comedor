@@ -57,27 +57,47 @@ export function buildPushMessage({ title, body, data = {} }) {
         openNotifications: openNotifications ? 'true' : String(data.openNotifications || 'false'),
     }).map(([k, v]) => [k, String(v ?? '')]));
 
+    const collapseKey = tripPushCollapseKey(data);
     const webNotification = { title: safeTitle, body: safeBody, icon: PUSH_ICON, badge: PUSH_ICON };
     if (data.tag) webNotification.tag = String(data.tag);
 
     const android = { priority: 'HIGH', ttl: `${ttlS}s`, direct_boot_ok: true };
-    // Solo avisos de viaje para el conductor se pisan entre sí (como el servidor viejo);
-    // chat, aceptado, llegó… no deben borrar al anterior si el teléfono estaba sin red.
-    if (data.tripId && (isTripOffer || data.openDriver === 'true')) android.collapse_key = `trip-${String(data.tripId).slice(0, 40)}`;
+    // Viaje nuevo y subida de precio no se pisan: cada tipo tiene su clave.
+    // Chat, aceptado, llegó… no deben borrar al anterior si el teléfono estaba sin red.
+    if (collapseKey) android.collapse_key = collapseKey;
+
+    const webpushHeaders = { Urgency: 'high', TTL: String(ttlS) };
+    if (collapseKey) webpushHeaders.Topic = collapseKey.slice(0, 32);
 
     const message = {
         data: dataFields,
         android,
         webpush: {
-            headers: { Urgency: 'high', TTL: String(ttlS) },
+            headers: webpushHeaders,
             notification: webNotification,
             fcm_options: { link: clickUrl },
         },
     };
     if (isTripOffer) {
-        message.apns = { headers: { 'apns-expiration': String(Math.floor(Date.now() / 1000) + ttlS) } };
+        const apnsHeaders = { 'apns-expiration': String(Math.floor(Date.now() / 1000) + ttlS) };
+        if (collapseKey) apnsHeaders['apns-collapse-id'] = collapseKey.slice(0, 64);
+        message.apns = { headers: apnsHeaders };
     }
     return message;
+}
+
+/** Clave de reemplazo: viaje nuevo y subida de tarifa no comparten aviso. */
+export function tripPushCollapseKey(data = {}) {
+    const tripId = String(data.tripId || '').trim();
+    if (!tripId) return '';
+    const id = tripId.slice(0, 40);
+    const type = String(data.type || '');
+    if (type === 'trip_price_boost') return `trip-${id}-boost`;
+    if (type === 'trip_offer' || type === 'ride_demand_alert' || type === 'freight_trip_alert') {
+        return `trip-${id}-new`;
+    }
+    if (data.openDriver === 'true') return `trip-${id}`;
+    return '';
 }
 
 /**

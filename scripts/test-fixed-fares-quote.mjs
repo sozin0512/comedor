@@ -50,6 +50,6 @@ assert.equal(eco, 133.91);
 assert.equal(moto, 78.91);
 
 const version = JSON.parse(fs.readFileSync(new URL('../version.json', import.meta.url), 'utf8'));
-assert.equal(version.version, '2026.10.26.180');
+assert.equal(version.version, '2026.10.26.181');
 
 console.log('ok', { kmExact, eco839, moto839, kmRef, eco, moto });

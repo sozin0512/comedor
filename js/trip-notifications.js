@@ -194,6 +194,7 @@ export async function showTripNotification({
         || tagStr.startsWith('trip-offer-')
         || tagStr.startsWith('ride-demand-')
         || tagStr.startsWith('trip-price-boost-')
+        || tagStr.startsWith('trip-boost-')
         || tagStr.startsWith('freight-alert-')
         || tagStr.startsWith('staff-trip-')
         || tagStr.startsWith('push-test-')
@@ -377,7 +378,8 @@ export async function notifyTripEvent({
     const isRideAlert = systemSound
         || tagStr.startsWith('trip-offer-')
         || tagStr.startsWith('ride-demand-')
-        || tagStr.startsWith('trip-price-boost-');
+        || tagStr.startsWith('trip-price-boost-')
+        || tagStr.startsWith('trip-boost-');
     const dedupKey = `trip-event:${tripId || 'global'}:${tag || title}`;
     const now = Date.now();
     const cache = window.__tripNotificationDedup || (window.__tripNotificationDedup = new Map());

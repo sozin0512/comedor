@@ -59,6 +59,7 @@ test('avisa desde D1 con el viaje del cuerpo y no repite', async () => {
     const msg = (await import('../src/fcm.js')).buildPushMessage(sent[0]);
     assert.equal(msg.data.wake, '1');
     assert.equal(msg.android.priority, 'HIGH');
+    assert.equal(msg.android.collapse_key, 'trip-viaje1234-new');
     const second = await alerts.notifyTrip('viaje1234', trip);
     assert.equal(second.skipped, 'already-sent');
     assert.equal(sent.length, 1);
@@ -235,6 +236,104 @@ test('no avisa un viaje auto que ya fue tomado', async () => {
     assert.equal(result.skipped, 'trip-closed');
     assert.equal(sent.length, 0);
     assert.equal((await db.getOutbox('trip', 'tomado')).done, 1);
+    assert.equal((await db.getOutbox('trip', 'tomado')).last_error, 'trip-closed');
+});
+
+test('el aviso en cola usa el precio actual de D1 tras una subida', async () => {
+    let clock = now;
+    const db = createMemoryPushDb();
+    await db.upsertDevice(deviceFromBody('vipdrv', {
+        token: `${TOKEN}-vip`, platform: 'android', role: 'driver', online: false,
+        zoneId: 'tegucigalpa', vehicleType: 'auto', approvalStatus: 'approved',
+    }, now));
+    const sent = [];
+    const alerts = alertsWith(db, sent, () => clock);
+    const tripId = 't_5b51184e46c89e497d';
+    const created = {
+        id: tripId, status: 'pending', serviceType: 'auto', serviceZoneId: 'tegucigalpa',
+        origin: 'Boulevard Morazán', price: 'L 35', priceNum: 35, createdAt: clock - 1000,
+    };
+    await db.putTrip({
+        id: tripId, status: 'pending', driver_id: '',
+        payload: JSON.stringify(created),
+    });
+    const waiting = await alerts.notifyTrip(tripId, created);
+    assert.equal(waiting.skipped, 'vip-wait');
+    assert.equal(sent.length, 0);
+    await db.putTrip({
+        id: tripId, status: 'pending', driver_id: '',
+        payload: JSON.stringify({ ...created, price: 'L. 100', priceNum: 100, previousPriceNum: 35, priceBoostCount: 1 }),
+    });
+    clock += 20_000;
+    const stale = (await db.getOutbox('trip', tripId)).payload;
+    assert.equal(stale.price, 'L 35');
+    const sentAlert = await alerts.notifyTrip(tripId, stale);
+    assert.equal(sentAlert.pushed, 1);
+    assert.match(sent[0].body, /L\. 100/);
+    assert.equal(sent[0].data.price, 'L. 100');
+    assert.equal(sent[0].data.toneEvent, 'driver_offer');
+    const msg = (await import('../src/fcm.js')).buildPushMessage(sent[0]);
+    assert.equal(msg.android.collapse_key, `trip-${tripId}-new`);
+});
+
+test('no envía el aviso en cola si el viaje ya no está pending', async () => {
+    const db = createMemoryPushDb();
+    await seed(db);
+    const sent = [];
+    const alerts = alertsWith(db, sent);
+    const tripId = 't_closedqueue01';
+    await db.saveOutbox({
+        kind: 'trip', id: tripId,
+        payload: {
+            status: 'pending', serviceType: 'moto', serviceZoneId: 'tegucigalpa',
+            origin: 'Centro', price: 'L 35', priceNum: 35, createdAt: now - 30_000,
+        },
+        created_at: now - 30_000, done: 0, tries: 1, claim_at: 0, last_error: '',
+    });
+    await db.putTrip({
+        id: tripId, status: 'accepted', driver_id: 'city',
+        payload: JSON.stringify({ id: tripId, status: 'accepted', driverId: 'city', priceNum: 100 }),
+    });
+    const swept = await alerts.sweep();
+    assert.equal(swept[0].skipped, 'trip-closed');
+    assert.equal(sent.length, 0);
+    const row = await db.getOutbox('trip', tripId);
+    assert.equal(row.done, 1);
+    assert.equal(row.last_error, 'trip-closed');
+});
+
+test('no envía si el viaje D1 ya no existe y lo marca descartado', async () => {
+    const db = createMemoryPushDb();
+    await seed(db);
+    const sent = [];
+    const alerts = alertsWith(db, sent);
+    const result = await alerts.notifyTrip('t_missingtrip01', {
+        status: 'pending', serviceType: 'moto', serviceZoneId: 'tegucigalpa',
+        origin: 'Centro', price: 'L 40', createdAt: now - 1000,
+    });
+    assert.equal(result.skipped, 'trip-missing');
+    assert.equal(sent.length, 0);
+    assert.equal((await db.getOutbox('trip', 't_missingtrip01')).last_error, 'trip-missing');
+});
+
+test('la subida de tarifa actualiza la copia que sigue en cola', async () => {
+    const db = createMemoryPushDb();
+    await seed(db);
+    const alerts = alertsWith(db, []);
+    const tripId = 't_boostqueue01';
+    await db.saveOutbox({
+        kind: 'trip', id: tripId,
+        payload: { status: 'pending', price: 'L 35', priceNum: 35, serviceType: 'auto' },
+        created_at: now, done: 0, tries: 1, claim_at: 0, last_error: '',
+    });
+    const updated = await alerts.refreshQueuedTripPrice({
+        id: tripId, price: 'L. 100', priceNum: 100, previousPriceNum: 35, priceBoostCount: 1,
+    });
+    assert.equal(updated, true);
+    const stored = await db.getOutbox('trip', tripId);
+    assert.equal(stored.done, 0);
+    assert.equal(stored.payload.priceNum, 100);
+    assert.equal(stored.payload.price, 'L. 100');
 });
 
 test('borra el token que FCM marca inválido y poda el registro a 14 días', async () => {

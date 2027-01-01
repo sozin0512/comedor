@@ -76,7 +76,26 @@ export function tripAlertPlan(trip, nowMs = Date.now()) {
     return { mode: 'all', waitMs };
 }
 
+/** Precio del aviso: `priceNum` manda; si no hay número, se usa el texto `price`. */
+export function tripPriceLabel(trip = {}) {
+    const n = Number(trip?.priceNum);
+    if (Number.isFinite(n) && n > 0) {
+        const fromText = Number(String(trip?.price || '').replace(/[^\d.]/g, ''));
+        if (trip?.price && Number.isFinite(fromText) && Math.abs(fromText - n) < 0.001) {
+            return String(trip.price);
+        }
+        return `L. ${n.toFixed(n % 1 === 0 ? 0 : 2)}`;
+    }
+    return trip?.price || 'Nuevo';
+}
+
+export function tripWithLivePrice(trip = {}) {
+    const price = tripPriceLabel(trip);
+    return { ...trip, price };
+}
+
 export function buildTripOfferCopy(trip) {
+    trip = tripWithLivePrice(trip || {});
     const serviceType = trip.serviceType || 'auto';
     const freight = isFreightService(serviceType);
     const storeTrip = isStoreDeliveryTrip(trip);
@@ -99,15 +118,17 @@ export function buildTripOfferCopy(trip) {
 }
 
 export function pushDataFor(tripId, trip, driverId, storeTrip) {
+    const live = tripWithLivePrice(trip || {});
     return {
         type: 'trip_offer',
         tripId,
-        serviceType: trip.serviceType || '',
+        serviceType: live.serviceType || '',
+        price: String(live.price || ''),
         tag: `trip-offer-city-${tripId}-${String(driverId).slice(0, 8)}`,
         openDriver: 'true',
         superVibrate: 'true',
         notifiedBy: 'worker',
-        toneEvent: toneEventForTrip(storeTrip ? { ...trip, storeOrder: true } : trip),
+        toneEvent: toneEventForTrip(storeTrip ? { ...live, storeOrder: true } : live),
         ...(storeTrip ? { storeOrder: 'true', alertSound: 'nuevo_pedido' } : {}),
     };
 }
