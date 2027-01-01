@@ -148,8 +148,7 @@ function alertsWith(db, sent, clock = () => now) {
     });
 }
 
-test('viaje auto espera el turno VIP y después avisa solo a conductores', async () => {
-    let clock = now;
+test('viaje auto avisa de inmediato a conductores de la categoría, también desconectados', async () => {
     const db = createMemoryPushDb();
     await db.upsertDevice(deviceFromBody('carro', {
         token: `${TOKEN}-carro`, platform: 'android', role: 'driver', online: false,
@@ -168,23 +167,18 @@ test('viaje auto espera el turno VIP y después avisa solo a conductores', async
         zoneId: 'tegucigalpa', approvalStatus: 'approved',
     }, now));
     const sent = [];
-    const alerts = alertsWith(db, sent, () => clock);
+    const alerts = alertsWith(db, sent);
     const trip = {
         status: 'pending', serviceType: 'auto', serviceZoneId: 'tegucigalpa',
-        origin: 'Boulevard Morazán', price: 'L 120', createdAt: clock - 1000,
+        origin: 'Boulevard Morazán', price: 'L 120', createdAt: now - 1000,
     };
-    const waiting = await alerts.notifyTrip('auto1', trip);
-    assert.equal(waiting.skipped, 'vip-wait');
-    assert.equal(sent.length, 0);
+    const sentAlert = await alerts.notifyTrip('auto1', trip);
+    assert.equal(sentAlert.skipped, undefined);
+    assert.equal(sentAlert.pushed, 2);
+    assert.deepEqual(sent.map((j) => j.driverId).sort(), ['carro', 'viejo']);
     const raw = await db.rawOutboxPayload('trip', 'auto1');
     assert.equal(typeof raw, 'string');
     assert.equal(typeof JSON.parse(raw), 'object');
-    const stored = await db.getOutbox('trip', 'auto1');
-    assert.equal(stored.payload.serviceType, 'auto');
-    clock += 20_000;
-    const sentAlert = await alerts.notifyTrip('auto1', stored.payload);
-    assert.equal(sentAlert.pushed, 2);
-    assert.deepEqual(sent.map((j) => j.driverId).sort(), ['carro', 'viejo']);
     const logs = await db.listAlertLogs();
     assert.equal(logs.filter((row) => row.ok === 1 && row.kind === 'trip').length, 2);
     assert.ok(logs.every((row) => row.token_suffix && row.token_suffix.length <= 12));
@@ -240,31 +234,26 @@ test('no avisa un viaje auto que ya fue tomado', async () => {
 });
 
 test('el aviso en cola usa el precio actual de D1 tras una subida', async () => {
-    let clock = now;
     const db = createMemoryPushDb();
     await db.upsertDevice(deviceFromBody('vipdrv', {
         token: `${TOKEN}-vip`, platform: 'android', role: 'driver', online: false,
         zoneId: 'tegucigalpa', vehicleType: 'auto', approvalStatus: 'approved',
     }, now));
     const sent = [];
-    const alerts = alertsWith(db, sent, () => clock);
+    const alerts = alertsWith(db, sent);
     const tripId = 't_5b51184e46c89e497d';
     const created = {
         id: tripId, status: 'pending', serviceType: 'auto', serviceZoneId: 'tegucigalpa',
-        origin: 'Boulevard Morazán', price: 'L 35', priceNum: 35, createdAt: clock - 1000,
+        origin: 'Boulevard Morazán', price: 'L 35', priceNum: 35, createdAt: now - 1000,
     };
-    await db.putTrip({
-        id: tripId, status: 'pending', driver_id: '',
-        payload: JSON.stringify(created),
-    });
-    const waiting = await alerts.notifyTrip(tripId, created);
-    assert.equal(waiting.skipped, 'vip-wait');
-    assert.equal(sent.length, 0);
     await db.putTrip({
         id: tripId, status: 'pending', driver_id: '',
         payload: JSON.stringify({ ...created, price: 'L. 100', priceNum: 100, previousPriceNum: 35, priceBoostCount: 1 }),
     });
-    clock += 20_000;
+    await db.saveOutbox({
+        kind: 'trip', id: tripId, payload: created,
+        created_at: now - 1000, done: 0, tries: 1, claim_at: 0, last_error: '',
+    });
     const stale = (await db.getOutbox('trip', tripId)).payload;
     assert.equal(stale.price, 'L 35');
     const sentAlert = await alerts.notifyTrip(tripId, stale);

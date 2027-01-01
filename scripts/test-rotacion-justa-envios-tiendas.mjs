@@ -75,6 +75,18 @@ await check('isStoreDeliveryTrip detecta todos los tipos de envíos de tienda y 
         false,
         'Un viaje normal de pasajero jamás activa ventana exclusiva de tienda'
     );
+    assert.equal(
+        isStoreOfferExclusiveActive({
+            serviceType: 'auto',
+            vipExclusiveOffer: true,
+            status: 'pending',
+            offerPhase: 'exclusive',
+            offeredToDriverId: 'drv1',
+            offerExpiresAtMs: Date.now() + 15000,
+        }),
+        false,
+        'Taxi VIP ya no usa turno exclusivo al más cercano'
+    );
 });
 
 console.log('\n── 2. Cola de rotación justa (menos envíos hoy → desempate por distancia y aceptación) ──');

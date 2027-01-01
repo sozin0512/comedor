@@ -78,9 +78,9 @@ export function isStoreDeliveryTrip(t) {
     );
 }
 
-/** Ventana exclusiva con tiempo: envíos de tienda (rotación) o viaje VIP (1 turno al más cercano y luego ciudad). */
+/** Ventana exclusiva con tiempo: solo envíos de tienda (rotación). */
 export function usesTimedExclusiveOffer(t) {
-    return isStoreDeliveryTrip(t) || t?.vipExclusiveOffer === true;
+    return isStoreDeliveryTrip(t);
 }
 
 export function getStoreOfferWindowSec(trip) {

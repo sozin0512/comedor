@@ -31,7 +31,6 @@ const { driverQualifiesForCategory } = rideCategory;
 export const FRESH_TRIP_MS = 20 * 60 * 1000;
 const CLAIM_STALE_MS = 90 * 1000;
 const DRIVER_CACHE_MS = 2 * 60 * 1000;
-const VIP_WAIT_MS = 18 * 1000;
 export const TOKENS_PER_BATCH = 40;
 const MAX_RECIPIENTS = 400;
 const MAX_TRIES = 3;
@@ -42,13 +41,6 @@ function timeMs(v) {
     if (typeof v.toMillis === 'function') return v.toMillis();
     const n = Date.parse(v);
     return Number.isFinite(n) ? n : 0;
-}
-
-function isVipRideTrip(t) {
-    if (!t || isStoreDeliveryTrip(t)) return false;
-    if (t.scheduledFor || t.staffCreatedBy) return false;
-    const svc = String(t.serviceType || '').toLowerCase();
-    return svc === 'vip' || svc === 'taxi_vip' || svc === 'auto';
 }
 
 /** Qué hacer con un viaje ahora: 'all' (avisar a la ciudad), 'offered' (solo al de turno), o null. */
@@ -71,9 +63,7 @@ export function tripAlertPlan(trip, nowMs = Date.now()) {
     if ((Number(trip.workerAlertTries) || 0) >= MAX_TRIES) return null;
     const claimAt = Number(trip.workerAlertClaimAtMs) || 0;
     if (claimAt && nowMs - claimAt < CLAIM_STALE_MS) return null;
-    // VIP: la app esconde el viaje hasta 20 s mientras «elige al más cercano».
-    const waitMs = isVipRideTrip(trip) && !trip.offerPhase && created ? Math.max(0, created + VIP_WAIT_MS - nowMs) : 0;
-    return { mode: 'all', waitMs };
+    return { mode: 'all' };
 }
 
 /** Precio del aviso: `priceNum` manda; si no hay número, se usa el texto `price`. */
@@ -176,7 +166,7 @@ export function tokenRecordsFor(pub, priv) {
  * deps: { fs (firestore-rest), appId, sendBatch(jobs) → [{ driverId, sent, tokens }], log }
  * jobs: [{ driverId, title, body, data, tokens }]
  */
-export function createTripAlerts({ fs, appId, sendBatch, dryRun = false, log = () => {}, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
+export function createTripAlerts({ fs, appId, sendBatch, dryRun = false, log = () => {} }) {
     const pub = `artifacts/${appId}/public/data`;
     let driverCache = { at: 0, list: null };
 
@@ -340,18 +330,11 @@ export function createTripAlerts({ fs, appId, sendBatch, dryRun = false, log = (
         return r;
     }
 
-    async function processTripOnce(tripId, { snap = null, allowWait = true } = {}) {
-        let s = snap || await fs.getDoc(`${pub}/trips/${tripId}`);
+    async function processTripOnce(tripId, { snap = null } = {}) {
+        const s = snap || await fs.getDoc(`${pub}/trips/${tripId}`);
         if (!s) return { skipped: 'not-found' };
-        let plan = tripAlertPlan(s.data);
+        const plan = tripAlertPlan(s.data);
         if (!plan) return { skipped: 'nothing-to-do' };
-        if (plan.mode === 'all' && plan.waitMs > 0) {
-            if (!allowWait) return { skipped: 'vip-wait' };
-            await sleep(plan.waitMs);
-            s = await fs.getDoc(`${pub}/trips/${tripId}`);
-            plan = s ? tripAlertPlan(s.data) : null;
-            if (!plan) return { skipped: 'nothing-to-do' };
-        }
         if (plan.mode === 'offered') return notifyOffered(tripId, s, plan.driverId);
         return notifyAll(tripId, s);
     }
@@ -366,7 +349,7 @@ export function createTripAlerts({ fs, appId, sendBatch, dryRun = false, log = (
         const out = [];
         for (const row of rows) {
             if (!tripAlertPlan(row.data)) continue;
-            out.push(await processTrip(row.id, { snap: row, allowWait: false }).catch((e) => ({ tripId: row.id, error: e?.message || String(e) })));
+            out.push(await processTrip(row.id, { snap: row }).catch((e) => ({ tripId: row.id, error: e?.message || String(e) })));
         }
         return out;
     }

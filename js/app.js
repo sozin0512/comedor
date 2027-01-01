@@ -9773,23 +9773,10 @@ if (document.readyState === 'loading') {
             return 0;
         }
 
-        /** VIP: el servidor da 15 s exclusivos al más cercano y luego abre a la ciudad. */
-        function isVipRideTripClient(t) {
-            if (!t || isStoreDeliveryTrip(t) || t.scheduledFor || t.staffCreatedBy) return false;
-            const svc = String(t.serviceType || '').toLowerCase();
-            return svc === 'vip' || svc === 'taxi_vip' || svc === 'auto';
-        }
-        window.isVipRideTripClient = isVipRideTripClient;
-
         function isTripExclusiveActive(trip, nowMs = Date.now()) {
-            // Ventana con tiempo: envíos de tienda (rotación 15 s) y VIP (1 turno de 15 s al más cercano).
+            // Ventana con tiempo: solo envíos de tienda (rotación 15 s).
             if (usesTimedExclusiveOffer(trip)) {
                 return isStoreOfferExclusiveActive(trip, nowMs);
-            }
-            // VIP recién creado y el servidor aún no eligió al más cercano: nadie lo ve (máx. 20 s).
-            if (isVipRideTripClient(trip) && !trip.offerPhase && trip.status === 'pending' && !trip.driverId) {
-                const created = getTripCreatedAtMs(trip) || 0;
-                return created > 0 && nowMs - created < 20000;
             }
             return false;
         }

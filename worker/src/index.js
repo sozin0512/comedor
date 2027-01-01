@@ -282,7 +282,7 @@ export function createRuntime(env) {
             alerts = alerts || createTripAlertRuntime(env);
             // Pedido de tienda en rotación: el turno cambia cada 15 s; avisar ya al de turno
             // (el cron de cada minuto llega tarde). Después, los avisos a la otra parte.
-            const alert = await alerts.processTrip(tripId, { allowWait: false }).catch((err) => {
+            const alert = await alerts.processTrip(tripId).catch((err) => {
                 console.error('[trip-event] alert', tripId, err?.message || err);
                 return { error: String(err?.message || err) };
             });

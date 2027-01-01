@@ -332,10 +332,6 @@ export function createPushAlerts({ db, sendBatch, log = () => {}, now = () => Da
                 await finish('trip', tripId, { done: 1, last_error: 'nothing-to-do' });
                 return { skipped: 'nothing-to-do', tripId };
             }
-            if (plan.mode === 'all' && plan.waitMs > 0) {
-                await finish('trip', tripId, { done: 0, claim_at: 0 });
-                return { skipped: 'vip-wait', tripId, waitMs: plan.waitMs };
-            }
             const beforeSend = await resolveLiveTrip(tripId, trip);
             if (beforeSend.skip) {
                 await finish('trip', tripId, { done: 1, last_error: beforeSend.skip });

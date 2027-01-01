@@ -13,7 +13,7 @@ const baseTrip = {
 };
 
 test('plan: solo viajes pendientes, recientes y sin avisar', () => {
-    assert.deepEqual(tripAlertPlan(baseTrip, now), { mode: 'all', waitMs: 0 });
+    assert.deepEqual(tripAlertPlan(baseTrip, now), { mode: 'all' });
     assert.equal(tripAlertPlan({ ...baseTrip, driverId: 'd1' }, now), null);
     assert.equal(tripAlertPlan({ ...baseTrip, status: 'accepted' }, now), null);
     assert.equal(tripAlertPlan({ ...baseTrip, eligibleDriverAlertSent: true }, now), null);
@@ -22,13 +22,12 @@ test('plan: solo viajes pendientes, recientes y sin avisar', () => {
     assert.equal(tripAlertPlan({ ...baseTrip, createdAt: new FsTimestamp(now - 30 * 60000) }, now), null);
     assert.equal(tripAlertPlan({ ...baseTrip, createdAt: null }, now), null);
     assert.equal(tripAlertPlan({ ...baseTrip, workerAlertClaimAtMs: now - 1000 }, now), null);
-    assert.deepEqual(tripAlertPlan({ ...baseTrip, workerAlertClaimAtMs: now - 120000 }, now), { mode: 'all', waitMs: 0 });
+    assert.deepEqual(tripAlertPlan({ ...baseTrip, workerAlertClaimAtMs: now - 120000 }, now), { mode: 'all' });
 });
 
-test('plan: VIP espera a que la app lo muestre; tienda en rotación avisa solo al de turno', () => {
-    const vip = tripAlertPlan({ ...baseTrip, serviceType: 'vip' }, now);
-    assert.equal(vip.mode, 'all');
-    assert.ok(vip.waitMs > 10000 && vip.waitMs <= 18000);
+test('plan: Taxi VIP avisa de inmediato; tienda en rotación avisa solo al de turno', () => {
+    assert.deepEqual(tripAlertPlan({ ...baseTrip, serviceType: 'vip' }, now), { mode: 'all' });
+    assert.deepEqual(tripAlertPlan({ ...baseTrip, serviceType: 'auto' }, now), { mode: 'all' });
     const store = { ...baseTrip, serviceType: 'delivery', storeDelivery: true, merchantId: 'm', offerPhase: 'exclusive', offeredToDriverId: 'd9' };
     assert.deepEqual(tripAlertPlan(store, now), { mode: 'offered', driverId: 'd9' });
     assert.equal(tripAlertPlan({ ...store, workerOfferPushedIds: ['d9'] }, now), null);
