@@ -212,6 +212,7 @@ export function tripAlertSnapshot(trip) {
         originLat: t.originLat ?? null,
         originLng: t.originLng ?? null,
         price: t.price || "",
+        priceNum: t.priceNum ?? null,
         createdAt: plainTime(t.createdAt),
         declinedDriverIds: Array.isArray(t.declinedDriverIds) ? t.declinedDriverIds.slice(0, 40) : [],
         offeredToDriverId: t.offeredToDriverId || null,

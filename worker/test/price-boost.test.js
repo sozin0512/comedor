@@ -69,6 +69,13 @@ test('subir el precio avisa a conductores en línea y fuera de línea, y cada su
             return jobs.map((j) => ({ driverId: j.driverId, sent: 1, tokens: j.tokens.length }));
         },
     });
+    await db.putTrip({
+        id: 't_boost', status: 'pending', driver_id: '',
+        payload: JSON.stringify({
+            id: 't_boost', status: 'pending', serviceType: 'auto', serviceZoneId: 'comayagua',
+            origin: 'Parque', price: 'L. 120', priceNum: 120, previousPriceNum: 100, priceBoostCount: 1,
+        }),
+    });
     const first = await alerts.notifyPriceBoost({
         id: 't_boost', status: 'pending', serviceType: 'auto', serviceZoneId: 'comayagua',
         origin: 'Parque', price: 'L. 120', priceNum: 120, previousPriceNum: 100, priceBoostCount: 1,
@@ -81,11 +88,25 @@ test('subir el precio avisa a conductores en línea y fuera de línea, y cada su
     assert.match(sent[0][0].body, /L\. 100 → L\. 120 · Parque\. ¡Entrá ya!/);
     assert.equal(sent[0][0].data.tag, 'trip-boost-t_boost-1');
     assert.equal(sent[0][0].data.toneEvent, 'trip_price_boost');
+    await db.putTrip({
+        id: 't_boost', status: 'pending', driver_id: '',
+        payload: JSON.stringify({
+            id: 't_boost', status: 'pending', serviceType: 'auto', serviceZoneId: 'comayagua',
+            origin: 'Parque', price: 'L. 120', priceNum: 120, priceBoostCount: 1,
+        }),
+    });
     const again = await alerts.notifyPriceBoost({
         id: 't_boost', status: 'pending', serviceType: 'auto', serviceZoneId: 'comayagua',
         origin: 'Parque', price: 'L. 120', priceNum: 120, priceBoostCount: 1,
     }, { priceNum: 100 });
     assert.equal(again.skipped, 'already-sent');
+    await db.putTrip({
+        id: 't_boost', status: 'pending', driver_id: '',
+        payload: JSON.stringify({
+            id: 't_boost', status: 'pending', serviceType: 'auto', serviceZoneId: 'comayagua',
+            origin: 'Parque', price: 'L. 150', priceNum: 150, previousPriceNum: 120, priceBoostCount: 2,
+        }),
+    });
     const second = await alerts.notifyPriceBoost({
         id: 't_boost', status: 'pending', serviceType: 'auto', serviceZoneId: 'comayagua',
         origin: 'Parque', price: 'L. 150', priceNum: 150, previousPriceNum: 120, priceBoostCount: 2,
@@ -108,10 +129,12 @@ test('no avisa si el viaje ya fue aceptado o cancelado', async () => {
             return jobs.map((j) => ({ driverId: j.driverId, sent: 1, tokens: j.tokens.length }));
         },
     });
+    await db.putTrip({ id: 't_acc', status: 'accepted', driver_id: 'online', payload: JSON.stringify({ id: 't_acc', status: 'accepted', driverId: 'online' }) });
     const accepted = await alerts.notifyPriceBoost({
         id: 't_acc', status: 'accepted', driverId: 'online', priceNum: 140, priceBoostCount: 1, serviceZoneId: 'comayagua', serviceType: 'auto',
     }, { priceNum: 100 });
     assert.equal(accepted.skipped, 'trip-closed');
+    await db.putTrip({ id: 't_can', status: 'cancelled', driver_id: '', payload: JSON.stringify({ id: 't_can', status: 'cancelled' }) });
     const cancelled = await alerts.notifyPriceBoost({
         id: 't_can', status: 'cancelled', priceNum: 140, priceBoostCount: 1, serviceZoneId: 'comayagua', serviceType: 'auto',
     }, { priceNum: 100 });
@@ -142,4 +165,41 @@ test('el PATCH del pasajero sube el precio en D1 y dispara el aviso', async () =
     assert.equal(body.trip.priceBoostCount, 1);
     assert.equal(calls.length, 1);
     assert.equal(calls[0].before.priceNum, 100);
+});
+
+test('al subir la tarifa se actualiza el aviso de viaje nuevo que sigue en cola', async () => {
+    const db = createMemoryPushDb();
+    await seedDrivers(db);
+    const tripId = 't_patchqueue';
+    await db.putTrip({
+        id: tripId, status: 'pending', driver_id: '',
+        payload: JSON.stringify({
+            id: tripId, status: 'pending', serviceType: 'auto', serviceZoneId: 'comayagua',
+            origin: 'Parque', price: 'L. 100', priceNum: 100,
+        }),
+    });
+    await db.saveOutbox({
+        kind: 'trip', id: tripId,
+        payload: { status: 'pending', price: 'L. 100', priceNum: 100, serviceType: 'auto', serviceZoneId: 'comayagua' },
+        created_at: now, done: 0, tries: 1, claim_at: 0, last_error: '',
+    });
+    const alerts = createPushAlerts({
+        db,
+        now: () => now,
+        sendBatch: async (jobs) => jobs.map((j) => ({ driverId: j.driverId, sent: 1, tokens: j.tokens.length })),
+    });
+    await db.putTrip({
+        id: tripId, status: 'pending', driver_id: '',
+        payload: JSON.stringify({
+            id: tripId, status: 'pending', serviceType: 'auto', serviceZoneId: 'comayagua',
+            origin: 'Parque', price: 'L. 130', priceNum: 130, previousPriceNum: 100, priceBoostCount: 1,
+        }),
+    });
+    await alerts.notifyPriceBoost({
+        id: tripId, status: 'pending', serviceType: 'auto', serviceZoneId: 'comayagua',
+        origin: 'Parque', price: 'L. 130', priceNum: 130, previousPriceNum: 100, priceBoostCount: 1,
+    }, { price: 'L. 100', priceNum: 100 });
+    const queued = await db.getOutbox('trip', tripId);
+    assert.equal(queued.payload.priceNum, 130);
+    assert.equal(queued.payload.price, 'L. 130');
 });

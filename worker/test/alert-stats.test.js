@@ -60,6 +60,10 @@ test('avisar un viaje D1 guarda notificados y FCM ok sin borrar vistos ni oferta
         sendBatch: async (jobs) => jobs.map((j) => ({ driverId: j.driverId, sent: 1, tokens: j.tokens.length })),
     });
     const live = await store.get('t_alert');
+    await db.putTrip({
+        id: 't_alert', status: live.status, driver_id: live.driverId || '',
+        payload: JSON.stringify(live),
+    });
     const result = await alerts.notifyTrip('t_alert', { ...live, createdAt: now - 1000 });
     assert.equal(result.pushed, 1);
     const saved = await store.get('t_alert');

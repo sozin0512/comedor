@@ -282,7 +282,7 @@ export function createRuntime(env) {
             alerts = alerts || createTripAlertRuntime(env);
             // Pedido de tienda en rotación: el turno cambia cada 15 s; avisar ya al de turno
             // (el cron de cada minuto llega tarde). Después, los avisos a la otra parte.
-            const alert = await alerts.processTrip(tripId, { allowWait: false }).catch((err) => {
+            const alert = await alerts.processTrip(tripId).catch((err) => {
                 console.error('[trip-event] alert', tripId, err?.message || err);
                 return { error: String(err?.message || err) };
             });
@@ -320,6 +320,20 @@ export default {
             if (r.length) console.log('[push] sweep', JSON.stringify(r));
         }).catch((err) => {
             console.error('[push] sweep', err?.stack || err?.message || err);
+        }));
+        const { config, getToken } = pushDeps(env);
+        const sendBatch = env.PUSH && typeof env.PUSH.sendJobs === 'function'
+            ? (jobs) => env.PUSH.sendJobs(jobs)
+            : (jobs) => sendJobs({ projectId: config.projectId, getToken }, jobs);
+        const staffAlerts = createStaffTripAlerts({
+            db: createD1PushDb(env.PUSH_DB),
+            sendBatch,
+            log: (...a) => console.log('[staff-trip]', ...a),
+        });
+        ctx.waitUntil(staffAlerts.sweep().then((r) => {
+            if (r.length) console.log('[staff-trip] sweep', JSON.stringify(r));
+        }).catch((err) => {
+            console.error('[staff-trip] sweep', err?.stack || err?.message || err);
         }));
     },
 };

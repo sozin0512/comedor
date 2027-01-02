@@ -1865,15 +1865,6 @@ const {
     usesTimedExclusiveOffer,
 } = require('./store-delivery-rotation');
 
-/** VIP: 15 s exclusivo al conductor más cercano de la ciudad; luego abre a todos. */
-const VIP_EXCLUSIVE_OFFER_SEC = 15;
-function isVipRideTrip(t) {
-    if (!t || isStoreDeliveryTrip(t)) return false;
-    if (t.scheduledFor || t.staffCreatedBy) return false;
-    const svc = String(t.serviceType || '').toLowerCase();
-    return svc === 'vip' || svc === 'taxi_vip' || svc === 'auto';
-}
-
 /** Lo que eligió el cliente en el pedido. Vacío = moto o Taxi VIP (pedidos viejos). */
 function storeDeliveryChoice(t) {
     const v = String(t?.deliveryVehicle || t?.deliveryDetails?.deliveryVehicle || '').toLowerCase();
@@ -2819,31 +2810,6 @@ async function findDriversForTripOffer(appId, trip, tripDocs) {
     };
 }
 
-/** El más cercano en la ciudad (GPS al punto de recogida). Sin desborde depto. */
-async function findClosestDriverForExclusive(appId, trip, tripDocs) {
-    const tripZone = resolveTripZoneId(trip);
-    const cityKm = getCityCoverageKm(tripZone);
-    const sorted = await collectDriversForTripOffer(appId, trip, tripDocs, {
-        busyOnly: false,
-        allowSpill: false,
-        maxDistKm: cityKm,
-        includeStaleIfVeryClose: true
-    });
-    if (sorted.length) {
-        return { candidates: [sorted[0]], tier: 'near', busy: false };
-    }
-    const busy = await collectDriversForTripOffer(appId, trip, tripDocs, {
-        busyOnly: true,
-        allowSpill: false,
-        maxDistKm: cityKm,
-        includeStaleIfVeryClose: true
-    });
-    if (busy.length) {
-        return { candidates: [busy[0]], tier: 'busy_near', busy: true };
-    }
-    return { candidates: [], tier: null, busy: false };
-}
-
 async function findBusyDriversForTripOffer(appId, trip, tripDocs) {
     const spillCtx = await resolveTripOfferSpillContext(appId, trip);
     const sorted = await collectDriversForTripOffer(appId, trip, tripDocs, {
@@ -2899,6 +2865,11 @@ async function assignNextTripOfferServer(appId, tripId) {
     if (bidCount > 0) return false;
     if (trip.offerPhase === 'city') return false;
     const isStore = isStoreDeliveryTrip(trip);
+    // Viajes de pasajeros (incluido Taxi VIP): ciudad abierta, sin turno exclusivo al más cercano.
+    if (!isStore) {
+        await openTripOfferToCity(appId, tripId).catch(() => {});
+        return false;
+    }
     const curDriver = trip.offeredToDriverId;
     const curDeclined = curDriver && Array.isArray(trip.declinedDriverIds) && trip.declinedDriverIds.includes(curDriver);
     if (isExclusiveWindowOpen(trip) && !curDeclined) return true;
@@ -2981,52 +2952,7 @@ async function assignNextTripOfferServer(appId, tripId) {
         return isExclusiveWindowOpen({ id: tripId, ...(afterSnap.data() || {}) });
     }
 
-    const offerResult = await findClosestDriverForExclusive(appId, trip, tripDocs);
-    const next = offerResult.candidates[0];
-
-    if (!next) {
-        console.warn(
-            `[assignNextTripOfferServer] No exclusive candidate for trip ${tripId}. zone ${resolveTripZoneId(trip) || 'N/A'}`
-        );
-        await tripRef.update({
-            offerNoCandidatesAt: FieldValue.serverTimestamp(),
-            offerNoCandidatesZone: resolveTripZoneId(trip) || null,
-            offerTriedSpill: false,
-            offerLocalFleet: null
-        }).catch(() => {});
-        return false;
-    }
-
-    await db.runTransaction(async (tx) => {
-        const fresh = await tx.get(tripRef);
-        if (!fresh.exists) return;
-        const d = fresh.data();
-        if (d.status !== 'pending' || d.driverId) return;
-        if (d.offerPhase === 'city') return;
-        if (isExclusiveWindowOpen(d)) return;
-        const vipFields = isVipRideTrip({ ...d, id: tripId })
-            ? {
-                vipExclusiveOffer: true,
-                offerWindowSec: VIP_EXCLUSIVE_OFFER_SEC,
-                offerExpiresAtMs: Date.now() + VIP_EXCLUSIVE_OFFER_SEC * 1000,
-            }
-            : {};
-        tx.update(tripRef, {
-            ...vipFields,
-            offeredToDriverId: next.driverId,
-            offeredToDriverName: next.name,
-            offerSentAt: FieldValue.serverTimestamp(),
-            offerDistanceKm: next.distanceKm,
-            offerToBusyDriver: !!offerResult.busy || !!next.busy,
-            offerSearchTier: offerResult.tier || 'near',
-            offerPhase: 'exclusive',
-            offerUsedNearbySpill: false,
-            declinedDriverIds: d.declinedDriverIds || [],
-            candidateDriverIds: [next.driverId]
-        });
-    });
-    const afterSnap = await tripRef.get();
-    return isExclusiveWindowOpen({ id: tripId, ...(afterSnap.data() || {}) });
+    return false;
 }
 
 const advanceSequentialTripOfferServer = assignNextTripOfferServer;
@@ -4092,28 +4018,7 @@ async function alertDriversForPendingTrip(appId, tripId, trip) {
         });
         return;
     }
-    // VIP: primero solo al más cercano (15 s); si no acepta, ciudad abierta.
-    if (isVipRideTrip(trip)) {
-        await notifyStaffNewTrip(appId, tripId, trip).catch((e) => {
-            console.warn('notifyStaffNewTrip', e?.message || e);
-        });
-        const assigned = await assignNextTripOfferServer(appId, tripId).catch((e) => {
-            console.warn('[vip exclusive] assign', e?.message || e);
-            return false;
-        });
-        if (assigned) {
-            await new Promise((resolve) => setTimeout(resolve, VIP_EXCLUSIVE_OFFER_SEC * 1000 + 300));
-        }
-        const snap = await db.doc(`artifacts/${appId}/public/data/trips/${tripId}`).get().catch(() => null);
-        const t = snap?.exists ? snap.data() : null;
-        if (t && t.status === 'pending' && !t.driverId && t.offerPhase !== 'city') {
-            await openTripOfferToCity(appId, tripId).catch((e) => {
-                console.warn('openTripOfferToCity vip', e?.message || e);
-            });
-        }
-        return;
-    }
-    // Viajes normales de pasajeros: FCM YA y ciudad abierta inmediata.
+    // Viajes de pasajeros, incluido Taxi VIP: FCM YA y ciudad abierta inmediata.
     await Promise.all([
         notifyStaffNewTrip(appId, tripId, trip).catch((e) => {
             console.warn('notifyStaffNewTrip', e?.message || e);
@@ -4218,12 +4123,6 @@ exports.expireTripOffers = onSchedule('every 1 minutes', async () => {
         if (isStoreDeliveryTrip(t) && t.offerPhase !== 'city') {
             if (isExclusiveWindowOpen(t)) continue;
             await assignNextTripOfferServer(APP_ID, d.id).catch(() => {});
-            continue;
-        }
-        // VIP en turno exclusivo: esperar sus 15 s; vencido → abrir a la ciudad.
-        if (t.vipExclusiveOffer === true && t.offerPhase === 'exclusive') {
-            if (isExclusiveWindowOpen(t)) continue;
-            await openTripOfferToCity(APP_ID, d.id).catch(() => {});
             continue;
         }
         if (!t.eligibleDriverAlertSent) {

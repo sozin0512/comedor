@@ -13,7 +13,7 @@ const baseTrip = {
 };
 
 test('plan: solo viajes pendientes, recientes y sin avisar', () => {
-    assert.deepEqual(tripAlertPlan(baseTrip, now), { mode: 'all', waitMs: 0 });
+    assert.deepEqual(tripAlertPlan(baseTrip, now), { mode: 'all' });
     assert.equal(tripAlertPlan({ ...baseTrip, driverId: 'd1' }, now), null);
     assert.equal(tripAlertPlan({ ...baseTrip, status: 'accepted' }, now), null);
     assert.equal(tripAlertPlan({ ...baseTrip, eligibleDriverAlertSent: true }, now), null);
@@ -22,13 +22,12 @@ test('plan: solo viajes pendientes, recientes y sin avisar', () => {
     assert.equal(tripAlertPlan({ ...baseTrip, createdAt: new FsTimestamp(now - 30 * 60000) }, now), null);
     assert.equal(tripAlertPlan({ ...baseTrip, createdAt: null }, now), null);
     assert.equal(tripAlertPlan({ ...baseTrip, workerAlertClaimAtMs: now - 1000 }, now), null);
-    assert.deepEqual(tripAlertPlan({ ...baseTrip, workerAlertClaimAtMs: now - 120000 }, now), { mode: 'all', waitMs: 0 });
+    assert.deepEqual(tripAlertPlan({ ...baseTrip, workerAlertClaimAtMs: now - 120000 }, now), { mode: 'all' });
 });
 
-test('plan: VIP espera a que la app lo muestre; tienda en rotación avisa solo al de turno', () => {
-    const vip = tripAlertPlan({ ...baseTrip, serviceType: 'vip' }, now);
-    assert.equal(vip.mode, 'all');
-    assert.ok(vip.waitMs > 10000 && vip.waitMs <= 18000);
+test('plan: Taxi VIP avisa de inmediato; tienda en rotación avisa solo al de turno', () => {
+    assert.deepEqual(tripAlertPlan({ ...baseTrip, serviceType: 'vip' }, now), { mode: 'all' });
+    assert.deepEqual(tripAlertPlan({ ...baseTrip, serviceType: 'auto' }, now), { mode: 'all' });
     const store = { ...baseTrip, serviceType: 'delivery', storeDelivery: true, merchantId: 'm', offerPhase: 'exclusive', offeredToDriverId: 'd9' };
     assert.deepEqual(tripAlertPlan(store, now), { mode: 'offered', driverId: 'd9' });
     assert.equal(tripAlertPlan({ ...store, workerOfferPushedIds: ['d9'] }, now), null);
@@ -59,7 +58,18 @@ test('texto y mensaje FCM iguales al servidor viejo', () => {
     const msg = buildPushMessage({ title: copy.titleCity, body: copy.body, data: { type: 'trip_offer', tripId: 't1', openDriver: 'true' } });
     assert.equal(msg.android.priority, 'HIGH');
     assert.equal(msg.android.ttl, '3600s');
-    assert.equal(msg.android.collapse_key, 'trip-t1');
+    assert.equal(msg.android.collapse_key, 'trip-t1-new');
+    assert.equal(msg.apns.headers['apns-collapse-id'], 'trip-t1-new');
+    const boostMsg = buildPushMessage({
+        title: '🔥 Cliente subió el precio',
+        body: 'L. 100 → L. 120',
+        data: { type: 'trip_price_boost', tripId: 't1', openDriver: 'true', tag: 'trip-boost-t1-1', toneEvent: 'trip_price_boost' },
+    });
+    assert.equal(boostMsg.android.collapse_key, 'trip-t1-boost');
+    assert.equal(boostMsg.webpush.notification.tag, 'trip-boost-t1-1');
+    assert.notEqual(boostMsg.android.collapse_key, msg.android.collapse_key);
+    assert.equal(boostMsg.data.toneEvent, 'trip_price_boost');
+    assert.equal(boostMsg.data.channelId, msg.data.channelId);
     assert.equal(msg.webpush.fcm_options.link, 'https://honduraite.com/#driver');
     assert.equal(msg.data.type, 'trip_offer');
     assert.equal(msg.data.wake, '1');

@@ -171,6 +171,8 @@ public class HonduMessagingService extends FirebaseMessagingService {
             || tag.startsWith("ride-demand-")
             || tag.startsWith("freight-alert-")
             || tag.startsWith("trip-offer-city-")
+            || tag.startsWith("trip-boost-")
+            || tag.startsWith("trip-price-boost-")
             || tag.startsWith("push-test-");
     }
 
@@ -334,6 +336,7 @@ public class HonduMessagingService extends FirebaseMessagingService {
             || tag.startsWith("driver-bid-")
             || tag.startsWith("passenger-counter-")
             || tag.startsWith("trip-price-boost-")
+            || tag.startsWith("trip-boost-")
             || tag.startsWith("trip-accepted-")
             || tag.startsWith("trip-arrived-");
     }
@@ -450,11 +453,18 @@ public class HonduMessagingService extends FirebaseMessagingService {
 
             int notifId = reqCode;
             if (data != null && data.get("tripId") != null) {
-                // Id estable por viaje + rol (conductor vs staff no se pisan)
+                // Id estable por viaje + rol + tipo: viaje nuevo y subida no se pisan.
                 int roleBump = "true".equalsIgnoreCase(firstNonEmpty(data.get("openAdmin"), ""))
                     ? 800000
                     : 700000;
-                notifId = roleBump + Math.abs(data.get("tripId").hashCode() % 90000);
+                String type = firstNonEmpty(data.get("type"), "");
+                String tag = firstNonEmpty(data.get("tag"), "");
+                int typeBump = ("trip_price_boost".equals(type)
+                    || tag.startsWith("trip-boost-")
+                    || tag.startsWith("trip-price-boost-"))
+                    ? 90000
+                    : 0;
+                notifId = roleBump + typeBump + Math.abs(data.get("tripId").hashCode() % 90000);
             }
 
             Notification built = builder.build();

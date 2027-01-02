@@ -3,7 +3,7 @@
  * El cuerpo trae el viaje o el pedido. Los teléfonos salen de D1.
  * El mensaje lo arma el mismo buildPushMessage de siempre.
  */
-import { tripAlertPlan, pickRecipients, buildTripOfferCopy, pushDataFor } from './trip-alerts.js';
+import { tripAlertPlan, pickRecipients, buildTripOfferCopy, pushDataFor, tripPriceLabel, tripWithLivePrice } from './trip-alerts.js';
 import { driversFromDeviceRows } from './push-directory.js';
 import { buildPushMessage } from './fcm.js';
 
@@ -21,6 +21,24 @@ export function asTrip(raw, tripId) {
     if (!trip.status) trip.status = 'pending';
     if (!trip.createdAt) trip.createdAt = Date.now();
     trip.id = tripId;
+    return trip;
+}
+
+export function isD1TripId(id) {
+    return String(id || '').startsWith('t_');
+}
+
+export function tripFromD1Row(row) {
+    if (!row) return null;
+    let payload = row.payload;
+    if (typeof payload === 'string') {
+        try { payload = JSON.parse(payload); } catch (_) { payload = {}; }
+    }
+    const trip = payload && typeof payload === 'object' ? { ...payload } : { ...row };
+    trip.id = row.id || trip.id;
+    if (row.status) trip.status = row.status;
+    const driverId = String(row.driver_id || row.driverId || trip.driverId || '').trim();
+    trip.driverId = driverId || null;
     return trip;
 }
 
@@ -79,21 +97,90 @@ export function createPushAlerts({ db, sendBatch, log = () => {}, now = () => Da
             done: patch.done ? 1 : 0,
             tries: existing.tries,
             claim_at: patch.claim_at != null ? patch.claim_at : existing.claim_at,
-            last_error: patch.last_error || '',
+            last_error: patch.last_error != null ? patch.last_error : '',
             // El payload ya está guardado. Volver a escribirlo lo codifica dos veces.
             keepPayload: true,
         });
     }
 
-    async function tripStillOpen(tripId) {
-        if (typeof db.getTripRow !== 'function') return true;
-        try {
-            const row = await db.getTripRow(tripId);
-            if (!row) return true;
-            return String(row.status || '') === 'pending' && !String(row.driver_id || '').trim();
-        } catch (_) {
-            return true;
+    async function resolveLiveTrip(tripId, snapshot) {
+        const snap = snapshot && typeof snapshot === 'object' ? snapshot : null;
+        if (typeof db.getTripRow !== 'function') {
+            if (!snap) return { skip: 'no-trip' };
+            const trip = tripWithLivePrice(asTrip(snap, tripId));
+            if (!trip) return { skip: 'no-trip' };
+            if (trip.status !== 'pending' || trip.driverId) return { skip: 'trip-closed', trip };
+            return { trip };
         }
+        let row = null;
+        let readFailed = false;
+        try {
+            row = await db.getTripRow(tripId);
+        } catch (_) {
+            readFailed = true;
+        }
+        if (readFailed) {
+            if (!snap) return { skip: 'no-trip' };
+            const trip = tripWithLivePrice(asTrip(snap, tripId));
+            if (trip.status !== 'pending' || trip.driverId) return { skip: 'trip-closed', trip };
+            return { trip };
+        }
+        if (!row) {
+            if (isD1TripId(tripId)) return { skip: 'trip-missing' };
+            if (!snap) return { skip: 'no-trip' };
+            const trip = tripWithLivePrice(asTrip(snap, tripId));
+            if (trip.status !== 'pending' || trip.driverId) return { skip: 'trip-closed', trip };
+            return { trip };
+        }
+        const live = tripFromD1Row(row);
+        if (!live) return { skip: 'trip-missing' };
+        if (String(live.status || '') !== 'pending' || String(live.driverId || '').trim()) {
+            return { skip: 'trip-closed', trip: live };
+        }
+        const merged = tripWithLivePrice(asTrip({ ...(snap || {}), ...live, id: tripId }, tripId));
+        return { trip: merged };
+    }
+
+    async function discardOutbox(kind, id, reason) {
+        const existing = await db.getOutbox(kind, id);
+        if (!existing) {
+            await db.saveOutbox({
+                kind,
+                id,
+                payload: {},
+                created_at: now(),
+                done: 1,
+                tries: 1,
+                claim_at: now(),
+                last_error: reason,
+            });
+            return;
+        }
+        await finish(kind, id, { done: 1, last_error: reason });
+    }
+
+    async function refreshQueuedTripPrice(trip) {
+        if (!trip?.id) return false;
+        const existing = await db.getOutbox('trip', trip.id);
+        if (!existing || existing.done) return false;
+        const payload = {
+            ...(existing.payload && typeof existing.payload === 'object' ? existing.payload : {}),
+            price: trip.price || tripPriceLabel(trip),
+            priceNum: trip.priceNum ?? existing.payload?.priceNum ?? null,
+            previousPriceNum: trip.previousPriceNum ?? existing.payload?.previousPriceNum ?? null,
+            priceBoostCount: trip.priceBoostCount ?? existing.payload?.priceBoostCount ?? 0,
+        };
+        await db.saveOutbox({
+            kind: 'trip',
+            id: trip.id,
+            payload,
+            created_at: existing.created_at,
+            done: 0,
+            tries: existing.tries,
+            claim_at: existing.claim_at,
+            last_error: existing.last_error || '',
+        });
+        return true;
     }
 
     function logRows(kind, refId, jobs, results) {
@@ -165,36 +252,46 @@ export function createPushAlerts({ db, sendBatch, log = () => {}, now = () => Da
     }
 
     async function notifyPriceBoost(rawTrip, rawBefore) {
-        const trip = asTrip(rawTrip, rawTrip?.id);
-        if (!trip?.id) return { skipped: 'no-trip' };
+        const incoming = asTrip(rawTrip, rawTrip?.id);
+        if (!incoming?.id) return { skipped: 'no-trip' };
+        await refreshQueuedTripPrice(tripWithLivePrice(incoming)).catch(() => {});
+        const live = await resolveLiveTrip(incoming.id, incoming);
+        if (live.skip) {
+            return { skipped: live.skip, tripId: incoming.id };
+        }
+        const trip = live.trip;
         if (trip.status !== 'pending' || trip.driverId) return { skipped: 'trip-closed', tripId: trip.id };
         const boostCount = Number(trip.priceBoostCount) || 0;
         const refId = `${trip.id}:${boostCount || trip.priceNum}`;
         const gate = await claim('trip_price_boost', refId, trip);
         if (gate.skip) return { skipped: gate.skip, tripId: trip.id, boostCount };
         try {
-            if (!(await tripStillOpen(trip.id))) {
-                await finish('trip_price_boost', refId, { done: 1 });
-                return { skipped: 'trip-closed', tripId: trip.id };
+            const again = await resolveLiveTrip(trip.id, trip);
+            if (again.skip) {
+                await finish('trip_price_boost', refId, { done: 1, last_error: again.skip });
+                return { skipped: again.skip, tripId: trip.id };
             }
+            const current = again.trip;
             const before = rawBefore && typeof rawBefore === 'object' ? rawBefore : {};
-            const priceLabel = trip.price || moneyLabel(trip.priceNum) || 'Más tarifa';
-            const fromLabel = before.price || moneyLabel(before.priceNum || trip.previousPriceNum);
-            const originShort = String(trip.origin || '').slice(0, 42);
+            const priceLabel = tripPriceLabel(current) || 'Más tarifa';
+            const fromLabel = tripPriceLabel(before) !== 'Nuevo'
+                ? tripPriceLabel(before)
+                : (before.price || moneyLabel(before.priceNum || current.previousPriceNum));
+            const originShort = String(current.origin || trip.origin || '').slice(0, 42);
             const title = '🔥 Cliente subió el precio';
             const body = `${fromLabel ? `${fromLabel} → ` : ''}${priceLabel}${originShort ? ` · ${originShort}` : ''}. ¡Entrá ya!`;
             const drivers = driversFromDeviceRows(await db.listDevices(), now());
-            const ids = boostRecipients(trip, drivers);
+            const ids = boostRecipients(current, drivers);
             const jobs = await jobsFor(ids, drivers, () => ({
                 title,
                 body,
                 data: {
                     type: 'trip_price_boost',
-                    tripId: String(trip.id),
-                    serviceType: String(trip.serviceType || ''),
+                    tripId: String(current.id),
+                    serviceType: String(current.serviceType || ''),
                     price: String(priceLabel),
                     boostCount: String(boostCount),
-                    tag: `trip-boost-${trip.id}-${boostCount}`,
+                    tag: `trip-boost-${current.id}-${boostCount}`,
                     superVibrate: 'true',
                     url: 'https://honduraite.com/',
                     openDriver: 'true',
@@ -214,36 +311,40 @@ export function createPushAlerts({ db, sendBatch, log = () => {}, now = () => Da
     }
 
     async function notifyTrip(tripId, rawTrip) {
-        const trip = asTrip(rawTrip, tripId);
-        if (!trip) return { skipped: 'no-trip' };
+        const snapshot = asTrip(rawTrip, tripId);
+        if (!snapshot) return { skipped: 'no-trip' };
         const existing = await db.getOutbox('trip', tripId);
         if (existing && !existing.done && now() - Number(existing.created_at) > SEND_MAX_AGE_MS) {
-            await finish('trip', tripId, { done: 1 });
+            await finish('trip', tripId, { done: 1, last_error: 'too-old' });
             return { skipped: 'too-old', tripId };
         }
+        const live = await resolveLiveTrip(tripId, snapshot);
+        if (live.skip) {
+            await discardOutbox('trip', tripId, live.skip);
+            return { skipped: live.skip, tripId };
+        }
+        const trip = live.trip;
         const gate = await claim('trip', tripId, trip);
         if (gate.skip) return { skipped: gate.skip, tripId };
         try {
             const plan = tripAlertPlan(trip, now());
             if (!plan) {
-                await finish('trip', tripId, { done: 1 });
+                await finish('trip', tripId, { done: 1, last_error: 'nothing-to-do' });
                 return { skipped: 'nothing-to-do', tripId };
             }
-            if (plan.mode === 'all' && plan.waitMs > 0) {
-                await finish('trip', tripId, { done: 0, claim_at: 0 });
-                return { skipped: 'vip-wait', tripId, waitMs: plan.waitMs };
+            const beforeSend = await resolveLiveTrip(tripId, trip);
+            if (beforeSend.skip) {
+                await finish('trip', tripId, { done: 1, last_error: beforeSend.skip });
+                return { skipped: beforeSend.skip, tripId };
             }
-            if (!(await tripStillOpen(tripId))) {
-                await finish('trip', tripId, { done: 1 });
-                return { skipped: 'trip-closed', tripId };
-            }
+            const current = beforeSend.trip;
             const drivers = driversFromDeviceRows(await db.listDevices(), now());
             if (plan.mode === 'offered') {
-                const copy = buildTripOfferCopy(trip);
+                const copy = buildTripOfferCopy(current);
                 const [job] = await jobsFor([plan.driverId], drivers, () => ({
                     title: copy.titleCity,
                     body: copy.body,
-                    data: pushDataFor(tripId, trip, plan.driverId, copy.storeTrip),
+                    data: pushDataFor(tripId, current, plan.driverId, copy.storeTrip),
                 }));
                 const results = await sendBatch([job]);
                 await recordSend('trip', tripId, [job], results);
@@ -253,13 +354,13 @@ export function createPushAlerts({ db, sendBatch, log = () => {}, now = () => Da
                 log('notifyOffered', JSON.stringify(summary));
                 return summary;
             }
-            const { cityList, nearbyList } = pickRecipients(trip, drivers);
+            const { cityList, nearbyList } = pickRecipients(current, drivers);
             const ids = [...cityList, ...nearbyList];
-            const copy = buildTripOfferCopy(trip);
+            const copy = buildTripOfferCopy(current);
             const jobs = await jobsFor(ids, drivers, (id) => ({
                 title: cityList.includes(id) ? copy.titleCity : copy.titleNearby,
                 body: copy.body,
-                data: pushDataFor(tripId, trip, id, copy.storeTrip),
+                data: pushDataFor(tripId, current, id, copy.storeTrip),
             }));
             const results = await sendBatch(jobs);
             await recordSend('trip', tripId, jobs, results);
@@ -312,7 +413,11 @@ export function createPushAlerts({ db, sendBatch, log = () => {}, now = () => Da
         for (const row of pending) {
             try {
                 if (row.kind === 'order') out.push(await notifyOrder(row.id || row.ref_id, row.payload));
-                else out.push(await notifyTrip(row.id || row.ref_id, row.payload));
+                else if (row.kind === 'staff_trip') continue;
+                else if (row.kind === 'trip_price_boost') {
+                    const payload = row.payload && typeof row.payload === 'object' ? row.payload : {};
+                    out.push(await notifyPriceBoost(payload, { priceNum: payload.previousPriceNum, price: payload.previousPrice }));
+                } else out.push(await notifyTrip(row.id || row.ref_id, row.payload));
             } catch (err) {
                 console.error('[push] sweep', row.kind, row.id || row.ref_id, err?.message || err);
                 out.push({ error: String(err?.message || err), id: row.id || row.ref_id });
@@ -321,7 +426,7 @@ export function createPushAlerts({ db, sendBatch, log = () => {}, now = () => Da
         return out;
     }
 
-    return { notifyTrip, notifyPriceBoost, notifyOrder, sweep, storeOrderCopy };
+    return { notifyTrip, notifyPriceBoost, notifyOrder, sweep, storeOrderCopy, refreshQueuedTripPrice };
 }
 
 /** Ejemplo del mensaje que sale a FCM. Lo usa la prueba y el informe. */

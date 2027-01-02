@@ -3,6 +3,7 @@
  * No espera a los conductores ni al turno VIP.
  */
 import { buildPushMessage } from './fcm.js';
+import { isD1TripId, tripFromD1Row } from './push-alerts.js';
 
 export function staffTripNotificationLabel(serviceType) {
     const trip = String(serviceType || 'auto').toLowerCase();
@@ -16,8 +17,20 @@ export function staffTripNotificationLabel(serviceType) {
     return 'Viaje';
 }
 
+function staffPriceLabel(trip = {}) {
+    const n = Number(trip?.priceNum);
+    if (Number.isFinite(n) && n > 0) {
+        const fromText = Number(String(trip?.price || '').replace(/[^\d.]/g, ''));
+        if (trip?.price && Number.isFinite(fromText) && Math.abs(fromText - n) < 0.001) {
+            return String(trip.price);
+        }
+        return `L. ${n.toFixed(n % 1 === 0 ? 0 : 2)}`;
+    }
+    return trip?.price || 'Nuevo';
+}
+
 export function staffTripPush(tripId, trip = {}) {
-    const price = trip.price || 'Nuevo';
+    const price = staffPriceLabel(trip);
     const originShort = String(trip.origin || '').slice(0, 42);
     const svcLabel = staffTripNotificationLabel(trip.serviceType);
     return {
@@ -51,10 +64,51 @@ export function staffRecipients(rows, staffUids) {
 }
 
 export function createStaffTripAlerts({ db, sendBatch, now = () => Date.now(), log = () => {} }) {
+    async function liveStaffTrip(tripId, snapshot) {
+        const snap = snapshot && typeof snapshot === 'object' ? snapshot : null;
+        if (typeof db.getTripRow !== 'function') return { trip: snap };
+        let row = null;
+        try {
+            row = await db.getTripRow(tripId);
+        } catch (_) {
+            return { trip: snap };
+        }
+        if (!row) {
+            if (isD1TripId(tripId)) return { skip: 'trip-missing' };
+            return { trip: snap };
+        }
+        const live = tripFromD1Row(row);
+        if (!live) return { skip: 'trip-missing' };
+        if (String(live.status || '') !== 'pending' || String(live.driverId || '').trim()) {
+            return { skip: 'trip-closed', trip: live };
+        }
+        return { trip: { ...(snap || {}), ...live, id: tripId } };
+    }
+
+    async function discardStaff(tripId, reason, existing) {
+        await db.saveOutbox({
+            kind: 'staff_trip',
+            id: tripId,
+            payload: existing?.payload || { tripId },
+            created_at: existing?.created_at || now(),
+            done: 1,
+            tries: (Number(existing?.tries) || 0) + 1,
+            claim_at: now(),
+            last_error: reason,
+            keepPayload: !!existing,
+        });
+    }
+
     async function notifyStaffNewTrip(tripId, trip) {
         if (!tripId || !trip) return { skipped: 'no-trip' };
         const existing = await db.getOutbox('staff_trip', tripId);
         if (existing?.done) return { skipped: 'already-sent', tripId };
+        const live = await liveStaffTrip(tripId, trip);
+        if (live.skip) {
+            await discardStaff(tripId, live.skip, existing);
+            return { skipped: live.skip, tripId };
+        }
+        const current = live.trip || trip;
         await db.saveOutbox({
             kind: 'staff_trip',
             id: tripId,
@@ -67,7 +121,7 @@ export function createStaffTripAlerts({ db, sendBatch, now = () => Date.now(), l
         });
         const staffUids = typeof db.listStaffUids === 'function' ? await db.listStaffUids() : [];
         const recipients = staffRecipients(await db.listDevices(), staffUids);
-        const copy = staffTripPush(tripId, trip);
+        const copy = staffTripPush(tripId, current);
         const jobs = recipients.map((row) => ({
             driverId: row.uid,
             title: copy.title,
@@ -115,5 +169,27 @@ export function createStaffTripAlerts({ db, sendBatch, now = () => Date.now(), l
         return summary;
     }
 
-    return { notifyStaffNewTrip, staffTripPush, buildPushMessage };
+    async function sweep(maxAgeMs = 20 * 60 * 1000) {
+        if (typeof db.pendingOutbox !== 'function') return [];
+        const pending = await db.pendingOutbox(now(), maxAgeMs);
+        const out = [];
+        for (const row of pending) {
+            if (row.kind !== 'staff_trip') continue;
+            const tripId = row.id || row.ref_id;
+            try {
+                const live = await liveStaffTrip(tripId, row.payload);
+                if (live.skip) {
+                    await discardStaff(tripId, live.skip, row);
+                    out.push({ skipped: live.skip, tripId });
+                    continue;
+                }
+                out.push(await notifyStaffNewTrip(tripId, live.trip || { id: tripId }));
+            } catch (err) {
+                out.push({ error: String(err?.message || err), tripId });
+            }
+        }
+        return out;
+    }
+
+    return { notifyStaffNewTrip, staffTripPush, buildPushMessage, sweep };
 }

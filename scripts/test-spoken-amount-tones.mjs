@@ -71,5 +71,5 @@ assert.doesNotMatch(
 );
 
 const version = JSON.parse(fs.readFileSync(new URL('../version.json', import.meta.url), 'utf8'));
-assert.equal(version.version, '2026.10.26.180');
+assert.equal(version.version, '2026.10.26.181');
 console.log('ok');

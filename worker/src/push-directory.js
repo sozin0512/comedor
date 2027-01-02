@@ -191,7 +191,7 @@ export function createD1PushDb(d1) {
             return res?.meta?.changes || 0;
         },
         async getTripRow(id) {
-            return d1.prepare('SELECT id, status, driver_id FROM trips WHERE id=?').bind(id).first();
+            return d1.prepare('SELECT id, status, driver_id, payload FROM trips WHERE id=?').bind(id).first();
         },
         async insertAlertLogs(rows) {
             if (!rows?.length) return;

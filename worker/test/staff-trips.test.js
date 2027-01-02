@@ -16,6 +16,8 @@ test('el aviso de staff usa el mismo texto que la función vieja', () => {
     assert.equal(push.data.toneEvent, 'staff_trip');
     assert.equal(push.data.openAdmin, 'true');
     assert.equal(push.data.tag, 'staff-trip-t1');
+    const live = staffTripPush('t1', { serviceType: 'auto', price: 'L 35', priceNum: 100, origin: 'Centro' });
+    assert.match(live.body, /^L\. 100 · /);
 });
 
 test('staff sale por rol o por staff_allow, sin duplicar el token', () => {
@@ -49,6 +51,10 @@ test('avisa a staff, borra token inválido y no repite', async () => {
                 invalid: j.driverId === 'sup' ? j.tokens : [],
             }));
         },
+    });
+    await db.putTrip({
+        id: 't_staff', status: 'pending', driver_id: '',
+        payload: JSON.stringify({ id: 't_staff', status: 'pending', serviceType: 'moto', price: 'L 40', priceNum: 40, origin: 'Centro' }),
     });
     const trip = { serviceType: 'moto', price: 'L 40', origin: 'Centro' };
     const first = await alerts.notifyStaffNewTrip('t_staff', trip);
